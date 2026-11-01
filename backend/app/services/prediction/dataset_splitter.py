@@ -8,6 +8,7 @@ from datetime import date
 from app.domain.prediction.dataset import DatasetRow, FeatureMatrix
 from app.domain.prediction.split_config import SplitConfig
 from app.domain.prediction.split_result import SplitBoundary, SplitResult
+from app.services.prediction._purge import _apply_purge_and_embargo
 
 
 class DatasetValidator:
@@ -260,59 +261,3 @@ class DatasetSplitter:
             test_rows_embargoed=test_embargoed,
             total_rows=n,
         )
-
-
-def _apply_purge_and_embargo(
-    segment: tuple[DatasetRow, ...],
-    max_prior_realization_date: date,
-    purge_overlap: bool,
-    embargo_bars: int,
-) -> tuple[tuple[DatasetRow, ...], int, int]:
-    """Apply target-interval purging and embargo to the head of *segment*.
-
-    Parameters
-    ----------
-    segment:
-        Raw chronologically ordered rows to process.
-    max_prior_realization_date:
-        The maximum `realization_date` across all rows of the preceding split(s).
-        Any row in *segment* whose `observation_date` is strictly before this date
-        overlaps with a prior target interval.
-    purge_overlap:
-        When `True`, rows whose `observation_date` is strictly less than
-        `max_prior_realization_date` are removed.
-    embargo_bars:
-        Number of additional rows to remove after purging.
-
-    Returns
-    -------
-    kept : tuple[DatasetRow, ...]
-        Remaining rows after purging and embargo.
-    purged_count : int
-        Number of rows removed by purging.
-    embargoed_count : int
-        Number of rows removed by embargo (after purging).
-    """
-    purged_count = 0
-    embargoed_count = 0
-
-    remaining = segment
-
-    if purge_overlap:
-        cut = 0
-        for row in remaining:
-            # Strictly less-than: target interval (observation_date, realization_date] is half-open.
-            # Equality (row.observation_date == max_prior_realization_date) is NOT an overlap.
-            if row.observation_date < max_prior_realization_date:
-                cut += 1
-            else:
-                break
-        purged_count = cut
-        remaining = remaining[cut:]
-
-    if embargo_bars > 0 and remaining:
-        embargo_cut = min(embargo_bars, len(remaining))
-        embargoed_count = embargo_cut
-        remaining = remaining[embargo_cut:]
-
-    return remaining, purged_count, embargoed_count
