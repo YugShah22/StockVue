@@ -8,6 +8,7 @@ from uuid import UUID
 from app.domain.entities.corporate_action import CorporateAction
 from app.domain.entities.market_bar import MarketBar
 from app.domain.enums.corporate_action_type import CorporateActionType
+from app.domain.enums.price_basis import PriceBasis
 
 
 class AdjustedPriceService:
@@ -97,6 +98,22 @@ class AdjustedPriceService:
         for split in effective_splits:
             splits_by_instrument.setdefault(split.instrument_id, []).append(split)
 
+        # Reject unknown provenance and incompatible bases per instrument (fail-closed)
+        bases_by_instrument: dict[UUID, set[PriceBasis]] = {}
+        for bar in bars:
+            bases_by_instrument.setdefault(bar.instrument_id, set()).add(bar.price_basis)
+        for inst_id, bases in bases_by_instrument.items():
+            if PriceBasis.UNKNOWN in bases:
+                raise ValueError(
+                    f"Instrument {inst_id} contains MarketBar rows with 'unknown' price_basis "
+                    "provenance. Re-ingest bars or explicitly classify provenance before adjustment."
+                )
+            if len(bases) > 1:
+                raise ValueError(
+                    f"Instrument {inst_id} mixes incompatible MarketBar price bases: "
+                    f"{sorted(b.value for b in bases)}. Cannot safely adjust mixed series."
+                )
+
         # Sort input bars chronologically by (instrument_id, timestamp)
         sorted_bars = sorted(bars, key=lambda b: (b.instrument_id, b.timestamp))
 
@@ -105,11 +122,8 @@ class AdjustedPriceService:
             bar_splits = splits_by_instrument.get(bar.instrument_id, [])
             bar_date = bar.timestamp.date()
 
-            # A split back-adjusts bars strictly prior to its execution date (ex-date)
-            applicable_splits = [s for s in bar_splits if bar_date < s.execution_date]
-
-            if not applicable_splits:
-                # No splits apply to this bar; return a new instance with identical values
+            # Already split-adjusted bars (e.g. Yahoo Finance) must never be divided again
+            if bar.price_basis == PriceBasis.SPLIT_ADJUSTED:
                 adjusted_bars.append(
                     MarketBar(
                         instrument_id=bar.instrument_id,
@@ -120,6 +134,29 @@ class AdjustedPriceService:
                         close=bar.close,
                         volume=bar.volume,
                         market_bar_id=bar.market_bar_id,
+                        price_basis=PriceBasis.SPLIT_ADJUSTED,
+                    )
+                )
+                continue
+
+            # A split back-adjusts bars strictly prior to its execution date (ex-date)
+            applicable_splits = [s for s in bar_splits if bar_date < s.execution_date]
+
+            if not applicable_splits:
+                # If splits exist in this instrument's effective window, all bars are now on a
+                # split-adjusted basis even on/after the split date (prevents double adjustment).
+                out_basis = PriceBasis.SPLIT_ADJUSTED if bar_splits else bar.price_basis
+                adjusted_bars.append(
+                    MarketBar(
+                        instrument_id=bar.instrument_id,
+                        timestamp=bar.timestamp,
+                        open=bar.open,
+                        high=bar.high,
+                        low=bar.low,
+                        close=bar.close,
+                        volume=bar.volume,
+                        market_bar_id=bar.market_bar_id,
+                        price_basis=out_basis,
                     )
                 )
                 continue
@@ -139,6 +176,7 @@ class AdjustedPriceService:
                     close=bar.close / cumulative_factor,
                     volume=bar.volume * cumulative_factor,
                     market_bar_id=bar.market_bar_id,
+                    price_basis=PriceBasis.SPLIT_ADJUSTED,
                 )
             )
 

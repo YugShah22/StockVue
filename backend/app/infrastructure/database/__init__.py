@@ -7,6 +7,9 @@ from app.infrastructure.database.repositories.exchange import (
 from app.infrastructure.database.repositories.fundamental_record import (
     PostgresFundamentalRecordRepository,
 )
+from app.infrastructure.database.repositories.index_constituent import (
+    PostgresIndexConstituentRepository,
+)
 from app.infrastructure.database.repositories.instrument import (
     PostgresInstrumentRepository,
 )
@@ -24,6 +27,7 @@ __all__ = [
     "PostgresCompanyRepository",
     "PostgresExchangeRepository",
     "PostgresFundamentalRecordRepository",
+    "PostgresIndexConstituentRepository",
     "PostgresInstrumentHistoryRepository",
     "PostgresInstrumentRepository",
     "PostgresMarketBarRepository",

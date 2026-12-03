@@ -8,6 +8,7 @@ from uuid import UUID
 from app.domain.entities.corporate_action import CorporateAction
 from app.domain.entities.market_bar import MarketBar
 from app.domain.enums.corporate_action_type import CorporateActionType
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.prediction.calculators.forward_return_calculator import (
     ForwardReturnCalculator,
     _bar_date,
@@ -118,7 +119,15 @@ class TotalReturnCalculator(ForwardReturnCalculator):
         if realization_date <= observation_date:
             return None
 
-        # 5. Resolve corporate actions for this instrument
+        # 5. Fail closed on unknown provenance across the target horizon
+        if any(b.price_basis == PriceBasis.UNKNOWN for b in sorted_bars[obs_idx : future_idx + 1]):
+            raise ValueError(
+                f"TotalReturnCalculator: instrument {instrument_id} contains MarketBar rows "
+                "with 'unknown' price_basis provenance in the target window. "
+                "Re-ingest bars or explicitly classify provenance before prediction."
+            )
+
+        # 6. Resolve corporate actions for this instrument
         actions_to_use = (
             corporate_actions if corporate_actions is not None else self._corporate_actions
         )
@@ -156,12 +165,15 @@ class TotalReturnCalculator(ForwardReturnCalculator):
             and observation_date < a.execution_date <= realization_date
         ]
 
-        # Group dividends by execution date in case of multiple distributions on same day
+        # Group dividends by execution date in case of multiple distributions on same day.
+        # Verify share basis alignment against ex-date bar before compounding.
         divs_by_date: dict[date, Decimal] = {}
+        div_bases_by_date: dict[date, set[str]] = {}
         for div in div_actions:
             divs_by_date[div.execution_date] = (
                 divs_by_date.get(div.execution_date, Decimal(0)) + div.value
             )
+            div_bases_by_date.setdefault(div.execution_date, set()).add(div.price_basis.value)
 
         # Date-to-bar lookup for raw ex-dividend closing prices
         date_to_bar: dict[date, MarketBar] = {_bar_date(b): b for b in sorted_bars}
@@ -172,6 +184,23 @@ class TotalReturnCalculator(ForwardReturnCalculator):
             if ex_bar is None or ex_bar.close <= Decimal(0):
                 # Ex-date bar missing or invalid close price -> target cannot be realized
                 return None
+
+            div_bases = div_bases_by_date[ex_date]
+            if ex_bar.price_basis == PriceBasis.UNKNOWN:
+                raise ValueError(
+                    f"Ex-date MarketBar on {ex_date} has 'unknown' price_basis provenance; "
+                    "cannot compound dividend without verified share basis."
+                )
+            if PriceBasis.UNKNOWN.value in div_bases:
+                raise ValueError(
+                    f"Dividend on {ex_date} has 'unknown' price_basis provenance; "
+                    "cannot compound dividend without verified share basis."
+                )
+            if div_bases != {ex_bar.price_basis.value}:
+                raise ValueError(
+                    f"Dividend price basis {sorted(div_bases)} on {ex_date} does not match "
+                    f"ex-date MarketBar price_basis {ex_bar.price_basis.value!r}."
+                )
 
             raw_div_amount = divs_by_date[ex_date]
             reinvestment_factor = Decimal(1) + (raw_div_amount / ex_bar.close)

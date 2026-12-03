@@ -26,6 +26,9 @@ from app.infrastructure.database.models.exchange import ExchangeModel  # noqa: F
 from app.infrastructure.database.models.fundamental_record import (
     FundamentalRecordModel,
 )
+from app.infrastructure.database.models.index_constituent import (  # noqa: F401
+    IndexConstituentModel,
+)
 from app.infrastructure.database.models.ingestion_run import (  # noqa: F401
     IngestionRunModel,
 )
@@ -37,15 +40,20 @@ from app.infrastructure.database.models.market_bar import MarketBarModel  # noqa
 from app.infrastructure.database.models.market_holiday import (  # noqa: F401
     MarketHolidayModel,
 )
+from app.infrastructure.database.models.quarantined_corporate_action import (  # noqa: F401
+    QuarantinedCorporateActionModel,
+)
 
 __all__ = [
     "CompanyModel",
     "CorporateActionModel",
     "ExchangeModel",
     "FundamentalRecordModel",
+    "IndexConstituentModel",
     "IngestionRunModel",
     "InstrumentModel",
     "InstrumentHistoryModel",
     "MarketBarModel",
     "MarketHolidayModel",
+    "QuarantinedCorporateActionModel",
 ]

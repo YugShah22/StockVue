@@ -3,48 +3,49 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from app.domain.entities.corporate_action import CorporateAction
 from app.domain.entities.market_bar import MarketBar
+from app.domain.enums.corporate_action_type import CorporateActionType
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.prediction.target_definition import TargetDefinition
 from app.domain.prediction.target_value import TargetValue
+from app.domain.services.adjusted_price_service import AdjustedPriceService
 
 
 class ForwardReturnCalculator:
-    """Calculates the h-bar forward cumulative return for a given observation date.
+    """Calculates the split-adjusted h-bar forward price return for an observation date.
 
     Formula::
 
-        R(t, t+h) = P(t+h) / P(t) - 1
+        R(t, t+h) = P_adj(t+h) / P_adj(t) - 1
 
     where:
-    - ``P(t)``   is the close of the observation bar (the bar whose date matches
-                 ``observation_date``).
-    - ``P(t+h)`` is the close of the bar exactly ``h`` trading bars *after* the
-                 observation bar in the chronologically sorted sequence of the
-                 requested instrument.
-    - ``h``      is ``definition.horizon_bars``.
+    - ``P_adj(t)`` and ``P_adj(t+h)`` are split-adjusted to the share basis at
+      ``realization_date`` (``t+h``) via :class:`AdjustedPriceService`.
+    - Stock splits with ``execution_date <= realization_date`` are handled so
+      split/bonus events never generate artificial losses or gains.
+    - Dividends are **strictly ignored** (preserving the distinction between
+      price return and total return).
 
     Rules / contract
     ----------------
     1. Input bars are filtered by ``instrument_id`` *before* any sorting,
-       observation-date matching, duplicate checking, or horizon counting. Bars
-       belonging to other instruments are completely ignored and never count
-       towards the forward horizon. The caller's input sequence is never mutated.
+       observation-date matching, duplicate checking, or horizon counting.
     2. Filtered bars are sorted chronologically (ascending timestamp).
-    3. Observation-bar resolution uses the calendar date of the bar's timestamp
-       (``bar.timestamp.date()``), preserving the exchange-local or attached
-       market date without artificial conversion to UTC.
-    4. If more than one bar for the requested instrument maps to ``observation_date``
-       (duplicate records), a ``ValueError`` is raised immediately. Bars for
-       other instruments on the observation date do not trigger this error.
-    5. Returns ``None`` when:
-       - No bar exists for ``observation_date`` for the requested instrument.
-       - Fewer than ``h`` bars of the requested instrument follow the observation
-         bar (insufficient future history).
-       - The observation close is zero or negative (matching ``ReturnCalculator``).
-    6. Never accesses repositories, the Feature Engine, databases, APIs or any
-       external service.
+    3. Observation-bar resolution uses ``bar.timestamp.date()``.
+    4. Duplicate bars mapping to ``observation_date`` raise ``ValueError``.
+    5. Returns ``None`` when the observation bar is missing, future history is
+       insufficient, or the observation close is non-positive.
+    6. Never accesses repositories, databases, or external services.
     7. Pure ``Decimal`` arithmetic throughout; no float conversion.
     """
+
+    def __init__(self, corporate_actions: Sequence[CorporateAction] = ()) -> None:
+        self._corporate_actions = tuple(corporate_actions)
+
+    @property
+    def corporate_actions(self) -> tuple[CorporateAction, ...]:
+        return self._corporate_actions
 
     def calculate(
         self,
@@ -52,35 +53,9 @@ class ForwardReturnCalculator:
         instrument_id: UUID,
         bars: Sequence[MarketBar],
         observation_date: date,
+        corporate_actions: Sequence[CorporateAction] | None = None,
     ) -> TargetValue | None:
-        """Calculate the forward return target value.
-
-        Parameters
-        ----------
-        definition:
-            The target definition carrying ``horizon_bars`` and metadata.
-        instrument_id:
-            UUID of the instrument being evaluated. The calculation is strictly
-            restricted to bars matching this instrument ID.
-        bars:
-            Available market bars. May contain bars from multiple instruments,
-            may be unsorted, and may include bars both before and after
-            ``observation_date``.
-        observation_date:
-            The calendar date of the observation bar (``P_t``).
-
-        Returns
-        -------
-        TargetValue | None
-            The computed fractional return, or ``None`` if the target cannot be
-            realised (see class docstring for all conditions).
-
-        Raises
-        ------
-        ValueError
-            If more than one bar for the requested instrument maps to
-            ``observation_date`` (ambiguous input).
-        """
+        """Calculate the split-adjusted forward price return target value."""
         # 1. Restrict calculation strictly to the requested instrument FIRST
         instrument_bars = [b for b in bars if b.instrument_id == instrument_id]
 
@@ -100,38 +75,65 @@ class ForwardReturnCalculator:
                 f"expected exactly 1. Deduplicate the input before calling calculate()."
             )
 
-        # 5. Missing observation bar for this instrument → None
+        # 5. Missing observation bar for this instrument -> None
         if not obs_bars:
             return None
 
         obs_idx, obs_bar = obs_bars[0]
-        observation_close = obs_bar.close
-
-        # 6. Non-positive observation close → None (mirrors ReturnCalculator)
-        if observation_close <= Decimal(0):
+        if obs_bar.close <= Decimal(0):
             return None
 
-        # 7. Check sufficient future bars (counted strictly within this instrument)
+        # 6. Check sufficient future bars (counted strictly within this instrument)
         h = definition.horizon_bars
         future_idx = obs_idx + h
         if future_idx >= len(sorted_bars):
             return None
 
         future_bar = sorted_bars[future_idx]
+        realization_date = _bar_date(future_bar)
 
-        # 8. Sanity guard: future bar must be strictly after the observation bar
-        if _bar_date(future_bar) <= observation_date:
+        # 7. Sanity guard: future bar must be strictly after the observation bar
+        if realization_date <= observation_date:
             return None
 
-        future_close = future_bar.close
-        forward_return = (future_close / observation_close) - Decimal(1)
+        # 8. Fail closed on unknown provenance anywhere in [obs_idx, future_idx]
+        if any(b.price_basis == PriceBasis.UNKNOWN for b in sorted_bars[obs_idx : future_idx + 1]):
+            raise ValueError(
+                f"ForwardReturnCalculator: instrument {instrument_id} contains MarketBar rows "
+                "with 'unknown' price_basis provenance in the target window. "
+                "Re-ingest bars or explicitly classify provenance before prediction."
+            )
+
+        # 9. Adjust endpoints (and enforce basis compatibility) via AdjustedPriceService
+        actions_to_use = (
+            corporate_actions if corporate_actions is not None else self._corporate_actions
+        )
+        split_actions = [
+            a
+            for a in actions_to_use
+            if a.instrument_id == instrument_id
+            and a.action_type == CorporateActionType.SPLIT
+            and a.execution_date <= realization_date
+        ]
+
+        adj_endpoints = AdjustedPriceService.adjust(
+            [obs_bar, future_bar],
+            split_actions,
+            as_of_date=realization_date,
+        )
+        adj_obs = next((b for b in adj_endpoints if _bar_date(b) == observation_date), None)
+        adj_future = next((b for b in adj_endpoints if _bar_date(b) == realization_date), None)
+        if adj_obs is None or adj_future is None or adj_obs.close <= Decimal(0):
+            return None
+
+        forward_return = (adj_future.close / adj_obs.close) - Decimal(1)
 
         return TargetValue(
             target=definition,
             instrument_id=instrument_id,
             observation_date=observation_date,
             value=forward_return,
-            realization_date=_bar_date(future_bar),
+            realization_date=realization_date,
         )
 
 

@@ -4,6 +4,7 @@ from datetime import datetime
 from uuid import UUID
 
 from app.domain.entities.market_bar import MarketBar
+from app.domain.enums.price_basis import PriceBasis
 
 
 class MarketBarRepository(ABC):
@@ -39,4 +40,21 @@ class MarketBarRepository(ABC):
     def upsert_bars(self, bars: Sequence[MarketBar]) -> None:
         raise NotImplementedError
 
+    @abstractmethod
+    def count_by_price_basis(
+        self,
+        instrument_id: UUID | None = None,
+    ) -> dict[PriceBasis, int]:
+        raise NotImplementedError
 
+    @abstractmethod
+    def classify_price_basis(
+        self,
+        instrument_id: UUID,
+        verified_basis: PriceBasis,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        only_unknown: bool = True,
+    ) -> int:
+        raise NotImplementedError

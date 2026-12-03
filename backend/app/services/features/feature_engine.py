@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.features.feature_calculation_context import FeatureCalculationContext
 from app.domain.features.feature_definition import FeatureDefinition
 from app.domain.features.feature_value import FeatureValue
@@ -30,6 +31,13 @@ class FeatureEngine:
         if not isinstance(context, FeatureCalculationContext):
             raise TypeError(
                 f"context must be a FeatureCalculationContext instance, got {type(context).__name__}"
+            )
+
+        if any(bar.price_basis == PriceBasis.UNKNOWN for bar in context.market_bars):
+            raise ValueError(
+                f"Cannot compute feature '{definition.name}' for instrument "
+                f"{context.instrument_id}: market_bars contain rows with 'unknown' "
+                "price_basis provenance. Re-ingest bars or explicitly classify provenance."
             )
 
         calculator = self._registry.get(definition.name)

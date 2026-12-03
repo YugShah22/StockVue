@@ -2,11 +2,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.domain.entities.market_bar import MarketBar
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.repositories.market_bar_repository import MarketBarRepository
 from app.infrastructure.database.models.market_bar import MarketBarModel
 
@@ -94,6 +95,7 @@ class PostgresMarketBarRepository(MarketBarRepository):
                 low=market_bar.low,
                 close=market_bar.close,
                 volume=market_bar.volume,
+                price_basis=market_bar.price_basis.value,
             )
             self.session.add(model)
         else:
@@ -102,6 +104,7 @@ class PostgresMarketBarRepository(MarketBarRepository):
             model.low = market_bar.low
             model.close = market_bar.close
             model.volume = market_bar.volume
+            model.price_basis = market_bar.price_basis.value
 
         self.session.flush()
 
@@ -123,6 +126,7 @@ class PostgresMarketBarRepository(MarketBarRepository):
                 "low": bar.low,
                 "close": bar.close,
                 "volume": bar.volume,
+                "price_basis": bar.price_basis.value,
             }
             for bar in unique_bars.values()
         ]
@@ -136,12 +140,55 @@ class PostgresMarketBarRepository(MarketBarRepository):
                 "low": statement.excluded.low,
                 "close": statement.excluded.close,
                 "volume": statement.excluded.volume,
+                "price_basis": statement.excluded.price_basis,
             },
         )
 
         self.session.execute(statement)
         self.session.flush()
         self.session.expire_all()
+
+    def count_by_price_basis(
+        self,
+        instrument_id: UUID | None = None,
+    ) -> dict[PriceBasis, int]:
+        statement = select(MarketBarModel.price_basis, func.count()).group_by(
+            MarketBarModel.price_basis
+        )
+        if instrument_id is not None:
+            statement = statement.where(MarketBarModel.instrument_id == instrument_id)
+
+        rows = self.session.execute(statement).all()
+        return {PriceBasis(basis): int(count) for basis, count in rows}
+
+    def classify_price_basis(
+        self,
+        instrument_id: UUID,
+        verified_basis: PriceBasis,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        only_unknown: bool = True,
+    ) -> int:
+        if verified_basis == PriceBasis.UNKNOWN:
+            raise ValueError("verified_basis must be PriceBasis.RAW or PriceBasis.SPLIT_ADJUSTED")
+        if start is not None and end is not None and start > end:
+            raise ValueError(f"start ({start}) cannot be after end ({end})")
+
+        statement = update(MarketBarModel).where(MarketBarModel.instrument_id == instrument_id)
+        if only_unknown:
+            statement = statement.where(MarketBarModel.price_basis == PriceBasis.UNKNOWN.value)
+        if start is not None:
+            statement = statement.where(MarketBarModel.timestamp >= start)
+        if end is not None:
+            statement = statement.where(MarketBarModel.timestamp <= end)
+
+        statement = statement.values(price_basis=verified_basis.value)
+        result = self.session.execute(statement)
+        self.session.flush()
+        self.session.expire_all()
+        rowcount = getattr(result, "rowcount", 0)
+        return int(rowcount or 0)
 
     def _to_domain(self, model: MarketBarModel) -> MarketBar:
         return MarketBar(
@@ -153,4 +200,5 @@ class PostgresMarketBarRepository(MarketBarRepository):
             low=model.low,
             close=model.close,
             volume=model.volume,
+            price_basis=PriceBasis(model.price_basis),
         )

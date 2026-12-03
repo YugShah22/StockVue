@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -10,11 +11,21 @@ from app.core.exceptions import (
     ProviderRateLimitError,
 )
 from app.domain.entities.market_bar import MarketBar
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.providers.market_data import MarketDataProvider, MarketQuote
 from app.domain.repositories.instrument_repository import InstrumentRepository
 
 
 class YFinanceMarketDataProvider(MarketDataProvider):
+    """Development Yahoo Finance market bar provider.
+
+    Empirical Note:
+        Even with ``auto_adjust=False``, Yahoo Finance chart responses return
+        OHLCV series already back-adjusted for stock splits (dividend adjustments
+        are skipped). Returned bars are explicitly tagged with
+        ``price_basis=PriceBasis.SPLIT_ADJUSTED`` so downstream services never
+        re-apply stock splits.
+    """
 
     def __init__(
         self,
@@ -27,9 +38,7 @@ class YFinanceMarketDataProvider(MarketDataProvider):
         instrument = self._instrument_repository.get_by_id(instrument_id)
 
         if instrument is None:
-            raise InstrumentNotFoundError(
-                f"Instrument {instrument_id} was not found."
-            )
+            raise InstrumentNotFoundError(f"Instrument {instrument_id} was not found.")
 
         symbol = str(instrument.symbol).upper()
         exchange = str(instrument.exchange_code).upper()
@@ -57,18 +66,10 @@ class YFinanceMarketDataProvider(MarketDataProvider):
 
         message = str(exc).lower()
 
-        if (
-            "429" in message
-            or "rate limit" in message
-            or "too many requests" in message
-        ):
-            raise ProviderRateLimitError(
-                f"yfinance rate limit reached for {ticker}."
-            ) from exc
+        if "429" in message or "rate limit" in message or "too many requests" in message:
+            raise ProviderRateLimitError(f"yfinance rate limit reached for {ticker}.") from exc
 
-        raise DataProviderError(
-            f"Failed to retrieve market data for {ticker}."
-        ) from exc
+        raise DataProviderError(f"Failed to retrieve market data for {ticker}.") from exc
 
     def get_bars(
         self,
@@ -98,23 +99,43 @@ class YFinanceMarketDataProvider(MarketDataProvider):
         bars: list[MarketBar] = []
 
         for timestamp, row in data.iterrows():
-            normalized_timestamp = self._normalize_timestamp(
-                timestamp.to_pydatetime()
-            )
-
+            normalized_timestamp = self._normalize_timestamp(timestamp.to_pydatetime())
             bars.append(
-                MarketBar(
-                    instrument_id=instrument_id,
-                    timestamp=normalized_timestamp,
-                    open=Decimal(str(row["Open"])),
-                    high=Decimal(str(row["High"])),
-                    low=Decimal(str(row["Low"])),
-                    close=Decimal(str(row["Close"])),
-                    volume=Decimal(str(row["Volume"])),
-                )
+                self._row_to_market_bar(instrument_id, normalized_timestamp, row, ticker_symbol)
             )
 
         return bars
+
+    @staticmethod
+    def _to_finite_decimal(raw_value: object, field_name: str, ticker: str) -> Decimal:
+        try:
+            f_val = float(raw_value)  # type: ignore[arg-type]
+        except Exception as exc:
+            raise DataProviderError(
+                f"Invalid non-numeric {field_name} value for {ticker}: {raw_value!r}"
+            ) from exc
+        if not math.isfinite(f_val):
+            raise DataProviderError(f"Non-finite {field_name} value for {ticker}: {raw_value!r}")
+        return Decimal(str(raw_value))
+
+    def _row_to_market_bar(
+        self,
+        instrument_id: UUID,
+        timestamp: datetime,
+        row: object,
+        ticker: str,
+    ) -> MarketBar:
+        # row is a pandas Series indexed by OHLCV column names
+        return MarketBar(
+            instrument_id=instrument_id,
+            timestamp=timestamp,
+            open=self._to_finite_decimal(row["Open"], "Open", ticker),  # type: ignore[index]
+            high=self._to_finite_decimal(row["High"], "High", ticker),  # type: ignore[index]
+            low=self._to_finite_decimal(row["Low"], "Low", ticker),  # type: ignore[index]
+            close=self._to_finite_decimal(row["Close"], "Close", ticker),  # type: ignore[index]
+            volume=self._to_finite_decimal(row["Volume"], "Volume", ticker),  # type: ignore[index]
+            price_basis=PriceBasis.SPLIT_ADJUSTED,
+        )
 
     def get_latest_bar(
         self,
@@ -136,22 +157,15 @@ class YFinanceMarketDataProvider(MarketDataProvider):
             self._handle_provider_error(exc, ticker_symbol)
 
         if data.empty:
-            raise DataProviderError(
-                f"No market data available for {ticker_symbol}."
-            )
+            raise DataProviderError(f"No market data available for {ticker_symbol}.")
 
         timestamp, row = data.iloc[-1].name, data.iloc[-1]
 
-        return MarketBar(
-            instrument_id=instrument_id,
-            timestamp=self._normalize_timestamp(
-                timestamp.to_pydatetime()
-            ),
-            open=Decimal(str(row["Open"])),
-            high=Decimal(str(row["High"])),
-            low=Decimal(str(row["Low"])),
-            close=Decimal(str(row["Close"])),
-            volume=Decimal(str(row["Volume"])),
+        return self._row_to_market_bar(
+            instrument_id,
+            self._normalize_timestamp(timestamp.to_pydatetime()),
+            row,
+            ticker_symbol,
         )
 
     def get_quote(
@@ -170,9 +184,7 @@ class YFinanceMarketDataProvider(MarketDataProvider):
             self._handle_provider_error(exc, ticker_symbol)
 
         if price is None:
-            raise DataProviderError(
-                f"yfinance returned no price for {ticker_symbol}."
-            )
+            raise DataProviderError(f"yfinance returned no price for {ticker_symbol}.")
 
         return MarketQuote(
             instrument_id=instrument_id,

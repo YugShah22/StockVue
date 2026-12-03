@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from app.core.exceptions import DataProviderError, InstrumentNotFoundError
 from app.domain.entities.ingestion_run import IngestionRun
 from app.domain.entities.market_bar import MarketBar
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.providers.market_data import MarketDataProvider
 from app.domain.repositories.ingestion_run_repository import (
     IngestionRunRepository,
@@ -97,9 +98,7 @@ class PriceIngestionService:
         instrument = self._instrument_repository.get_by_id(instrument_id)
 
         if instrument is None:
-            raise InstrumentNotFoundError(
-                f"Instrument not found: {instrument_id}"
-            )
+            raise InstrumentNotFoundError(f"Instrument not found: {instrument_id}")
 
         bars = self._market_data_provider.get_bars(
             instrument_id=instrument_id,
@@ -127,15 +126,19 @@ class PriceIngestionService:
             end=end,
         )
 
+        if any(bar.price_basis == PriceBasis.UNKNOWN for bar in bars):
+            raise DataProviderError(
+                "Market data provider returned MarketBar rows with 'unknown' price_basis provenance; "
+                "all ingested bars must declare explicit provenance ('raw' or 'split_adjusted')."
+            )
+
         existing_bars = self._market_bar_repository.get_bars(
             instrument_id=instrument_id,
             start=start,
             end=end,
         )
 
-        existing_by_ts: dict[datetime, MarketBar] = {
-            bar.timestamp: bar for bar in existing_bars
-        }
+        existing_by_ts: dict[datetime, MarketBar] = {bar.timestamp: bar for bar in existing_bars}
 
         inserted_count = 0
         updated_count = 0
@@ -181,19 +184,13 @@ class PriceIngestionService:
         end: datetime,
     ) -> None:
         if bar.instrument_id != instrument_id:
-            raise DataProviderError(
-                "Provider returned a market bar for the wrong instrument"
-            )
+            raise DataProviderError("Provider returned a market bar for the wrong instrument")
 
         if bar.timestamp.tzinfo is None:
-            raise DataProviderError(
-                "Provider returned a market bar with a naive timestamp"
-            )
+            raise DataProviderError("Provider returned a market bar with a naive timestamp")
 
         if bar.timestamp < start or bar.timestamp > end:
-            raise DataProviderError(
-                "Provider returned a market bar outside the requested range"
-            )
+            raise DataProviderError("Provider returned a market bar outside the requested range")
 
     @staticmethod
     def _bars_are_equal(existing: MarketBar, incoming: MarketBar) -> bool:
@@ -205,4 +202,5 @@ class PriceIngestionService:
             and existing.low == incoming.low
             and existing.close == incoming.close
             and existing.volume == incoming.volume
+            and existing.price_basis == incoming.price_basis
         )

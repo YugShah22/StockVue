@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import Date, ForeignKey, Index, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
@@ -46,11 +46,18 @@ class CorporateActionModel(Base):
         nullable=True,
     )
 
+    price_basis: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="unknown",
+        server_default="unknown",
+    )
+
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "ix_corporate_actions_instrument_date_type",
             "instrument_id",
             "execution_date",
             "action_type",
-            name="uq_corporate_action_instrument_date_type",
         ),
     )

@@ -1391,20 +1391,29 @@ class InMemoryCorporateActionRepository(CorporateActionRepository):
 class TestDatasetBuilderTotalReturnIntegration:
     """Tests integration of TotalReturnCalculator and CorporateActionRepository into DatasetBuilder."""
 
-    def test_forward_return_behavior_remains_unchanged(self, engine: FeatureEngine) -> None:
-        """1. Existing forward_return targets retain raw price-return semantics."""
+    def test_forward_return_adjusts_splits_but_ignores_dividends(
+        self, engine: FeatureEngine
+    ) -> None:
+        """1. forward_return adjusts for splits without including dividends (price return vs total return)."""
         inst_id = uuid4()
         closes = ["100", "200", "100"]  # t0=100, t1=200, t2=100
         bars = make_daily_series(date(2026, 1, 5), closes, inst_id)
 
-        # Corporate actions in repo: a 2-for-1 split at t2
+        # Corporate actions in repo: a 2-for-1 split and a dividend at t2
         split = CorporateAction(
             instrument_id=inst_id,
             action_type=CorporateActionType.SPLIT,
             execution_date=date(2026, 1, 7),
             value=Decimal("2"),
         )
-        repo = InMemoryCorporateActionRepository([split])
+        dividend = CorporateAction(
+            instrument_id=inst_id,
+            action_type=CorporateActionType.DIVIDEND,
+            execution_date=date(2026, 1, 7),
+            value=Decimal("5.00"),
+            currency="INR",
+        )
+        repo = InMemoryCorporateActionRepository([split, dividend])
 
         builder_with_repo = DatasetBuilder(feature_engine=engine, corporate_action_repository=repo)
         builder_default = DatasetBuilder(feature_engine=engine)
@@ -1417,22 +1426,27 @@ class TestDatasetBuilderTotalReturnIntegration:
                 parameters={"window": 1},
             )
         ]
-        target = TargetDefinition(name="forward_return", horizon_bars=1)
+        target_fwd = TargetDefinition(name="forward_return", horizon_bars=1)
+        target_tot = TargetDefinition(name="total_return", horizon_bars=1)
 
-        matrix_repo = builder_with_repo.build_dataset(
-            instrument_id=inst_id, bars=bars, features=features, target=target
+        matrix_fwd_repo = builder_with_repo.build_dataset(
+            instrument_id=inst_id, bars=bars, features=features, target=target_fwd
+        )
+        matrix_tot_repo = builder_with_repo.build_dataset(
+            instrument_id=inst_id, bars=bars, features=features, target=target_tot
         )
         matrix_default = builder_default.build_dataset(
-            instrument_id=inst_id, bars=bars, features=features, target=target
+            instrument_id=inst_id, bars=bars, features=features, target=target_fwd
         )
 
-        # forward_return must completely ignore the corporate action and remain raw
-        # Row 0: obs=t1(200), real=t2(100) -> raw return = 100/200 - 1 = -0.50
-        assert len(matrix_repo) == 1
-        assert len(matrix_default) == 1
-        assert matrix_repo.target_vector[0] == Decimal("-0.5")
+        # With split + dividend in repo: forward_return removes split (-0.50 -> 0.00) and ignores dividend,
+        # whereas total_return includes the dividend reinvestment (5%).
+        assert len(matrix_fwd_repo) == 1
+        assert len(matrix_tot_repo) == 1
+        assert matrix_fwd_repo.target_vector[0] == Decimal("0")
+        assert matrix_tot_repo.target_vector[0] == Decimal("0.05")
+        # Without corporate_action_repository, raw closes still give -0.50
         assert matrix_default.target_vector[0] == Decimal("-0.5")
-        assert matrix_repo.rows == matrix_default.rows
 
     def test_total_return_target_selection_invokes_total_return_calculator(
         self, engine: FeatureEngine
@@ -1563,7 +1577,7 @@ class TestDatasetBuilderTotalReturnIntegration:
     def test_historical_feature_values_invariant_to_future_corporate_action_records(
         self, engine: FeatureEngine
     ) -> None:
-        """5. Historical feature values are completely invariant to future corporate actions."""
+        """5. Pre-split feature values are strictly invariant to future corporate actions."""
         inst_id = uuid4()
         closes = ["100", "102", "104", "106", "108", "54", "55"]
         bars = make_daily_series(date(2026, 1, 5), closes, inst_id)
@@ -1608,10 +1622,16 @@ class TestDatasetBuilderTotalReturnIntegration:
             instrument_id=inst_id, bars=bars, features=features, target=target
         )
 
-        # Feature matrix values must be identical across both datasets
         assert len(matrix_split) == len(matrix_clean)
+        split_date = date(2026, 1, 10)
         for row_s, row_c in zip(matrix_split.rows, matrix_clean.rows, strict=True):
-            assert row_s.feature_values == row_c.feature_values
+            if row_s.observation_date < split_date:
+                # PIT invariant: future split at 2026-01-10 never alters prior features
+                assert row_s.feature_values == row_c.feature_values
+            else:
+                # On split date 2026-01-10: adjusted history produces continuous 0 return (not -0.50)
+                assert row_s.feature_values[0] == Decimal("0")
+                assert row_c.feature_values[0] == Decimal("-0.5")
 
     def test_actual_realization_dates_preserved(self, engine: FeatureEngine) -> None:
         """6. Actual discrete future trading-bar realization dates are preserved."""
@@ -1847,9 +1867,8 @@ class TestDatasetBuilderTotalReturnIntegration:
 
             # On bar 7 (2026-01-08) pointing to bar 8 (2026-01-09):
             if row_f.observation_date == date(2026, 1, 8):
-                # Raw forward return: 57 / 114 - 1 = -0.50 (looks like 50% crash)
-                assert row_f.target_value == Decimal("-0.5")
-                # Split-adjusted total return: 57 / (114 / 2) - 1 = 57 / 57 - 1 = 0.00
+                # Both split-adjusted price return and total return eliminate the 2:1 split cliff: 57 / (114 / 2) - 1 = 0.00
+                assert row_f.target_value == Decimal("0")
                 assert row_t.target_value == Decimal("0")
 
 

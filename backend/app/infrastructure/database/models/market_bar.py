@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
@@ -51,10 +51,17 @@ class MarketBarModel(Base):
         nullable=False,
     )
 
+    price_basis: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="unknown",
+        server_default="unknown",
+    )
+
     __table_args__ = (
         UniqueConstraint(
             "instrument_id",
             "timestamp",
             name="uq_market_bar_instrument_timestamp",
         ),
-    )
+    )

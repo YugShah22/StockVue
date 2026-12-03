@@ -1,11 +1,12 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.domain.entities.corporate_action import CorporateAction
 from app.domain.enums.corporate_action_type import CorporateActionType
+from app.domain.enums.price_basis import PriceBasis
 from app.domain.repositories.corporate_action_repository import (
     CorporateActionRepository,
 )
@@ -44,19 +45,13 @@ class PostgresCorporateActionRepository(CorporateActionRepository):
         )
 
         if start_date is not None:
-            statement = statement.where(
-                CorporateActionModel.execution_date >= start_date
-            )
+            statement = statement.where(CorporateActionModel.execution_date >= start_date)
 
         if end_date is not None:
-            statement = statement.where(
-                CorporateActionModel.execution_date <= end_date
-            )
+            statement = statement.where(CorporateActionModel.execution_date <= end_date)
 
         if action_type is not None:
-            statement = statement.where(
-                CorporateActionModel.action_type == action_type.value
-            )
+            statement = statement.where(CorporateActionModel.action_type == action_type.value)
 
         statement = statement.order_by(
             CorporateActionModel.execution_date.asc(),
@@ -79,9 +74,7 @@ class PostgresCorporateActionRepository(CorporateActionRepository):
         )
 
         if action_type is not None:
-            statement = statement.where(
-                CorporateActionModel.action_type == action_type.value
-            )
+            statement = statement.where(CorporateActionModel.action_type == action_type.value)
 
         statement = statement.order_by(
             CorporateActionModel.action_type.asc(),
@@ -106,6 +99,7 @@ class PostgresCorporateActionRepository(CorporateActionRepository):
                 value=action.value,
                 currency=action.currency,
                 description=action.description,
+                price_basis=action.price_basis.value,
             )
             self.session.add(model)
         else:
@@ -115,8 +109,55 @@ class PostgresCorporateActionRepository(CorporateActionRepository):
             model.value = action.value
             model.currency = action.currency
             model.description = action.description
+            model.price_basis = action.price_basis.value
 
         self.session.flush()
+
+    def count_by_price_basis(
+        self,
+        instrument_id: UUID | None = None,
+    ) -> dict[PriceBasis, int]:
+        statement = select(CorporateActionModel.price_basis, func.count()).group_by(
+            CorporateActionModel.price_basis
+        )
+        if instrument_id is not None:
+            statement = statement.where(CorporateActionModel.instrument_id == instrument_id)
+
+        rows = self.session.execute(statement).all()
+        return {PriceBasis(basis): int(count) for basis, count in rows}
+
+    def classify_price_basis(
+        self,
+        instrument_id: UUID,
+        verified_basis: PriceBasis,
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        only_unknown: bool = True,
+    ) -> int:
+        if verified_basis == PriceBasis.UNKNOWN:
+            raise ValueError("verified_basis must be PriceBasis.RAW or PriceBasis.SPLIT_ADJUSTED")
+        if start_date is not None and end_date is not None and start_date > end_date:
+            raise ValueError(f"start_date ({start_date}) cannot be after end_date ({end_date})")
+
+        statement = update(CorporateActionModel).where(
+            CorporateActionModel.instrument_id == instrument_id
+        )
+        if only_unknown:
+            statement = statement.where(
+                CorporateActionModel.price_basis == PriceBasis.UNKNOWN.value
+            )
+        if start_date is not None:
+            statement = statement.where(CorporateActionModel.execution_date >= start_date)
+        if end_date is not None:
+            statement = statement.where(CorporateActionModel.execution_date <= end_date)
+
+        statement = statement.values(price_basis=verified_basis.value)
+        result = self.session.execute(statement)
+        self.session.flush()
+        self.session.expire_all()
+        rowcount = getattr(result, "rowcount", 0)
+        return int(rowcount or 0)
 
     @staticmethod
     def _to_domain(model: CorporateActionModel) -> CorporateAction:
@@ -128,4 +169,5 @@ class PostgresCorporateActionRepository(CorporateActionRepository):
             value=model.value,
             currency=model.currency,
             description=model.description,
+            price_basis=PriceBasis(model.price_basis),
         )
