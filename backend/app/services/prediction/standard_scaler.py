@@ -148,8 +148,20 @@ class FittedStandardScaler:
         if not isinstance(split, NumpySplit):
             raise TypeError(f"split must be a NumpySplit instance, got {type(split).__name__}")
 
-        # Strictly inspect only X_train and schema metadata from the split.
-        X_train = split.X_train
+        return cls.fit_array(
+            split.X_train,
+            feature_names=split.feature_names,
+            feature_definitions=split.feature_definitions,
+        )
+
+    @classmethod
+    def fit_array(
+        cls,
+        X_train: np.ndarray,
+        feature_names: tuple[str, ...],
+        feature_definitions: tuple[FeatureDefinition, ...],
+    ) -> FittedStandardScaler:
+        """Fit scaler parameters exclusively on a 2D training feature matrix."""
         if not isinstance(X_train, np.ndarray):
             raise TypeError(f"X_train must be a numpy ndarray, got {type(X_train).__name__}")
         if X_train.ndim != 2:
@@ -159,9 +171,9 @@ class FittedStandardScaler:
         if n_samples == 0:
             raise ValueError("Training dataset cannot be empty; cannot fit scaler on 0 samples")
 
-        num_features = len(split.feature_names)
+        num_features = len(feature_names)
         if num_features == 0:
-            raise ValueError("NumpySplit must contain at least one feature")
+            raise ValueError("Dataset must contain at least one feature")
         if X_train.shape[1] != num_features:
             raise ValueError(
                 f"X_train feature width ({X_train.shape[1]}) does not match "
@@ -171,14 +183,8 @@ class FittedStandardScaler:
         if not bool(np.all(np.isfinite(X_train))):
             raise ValueError("X_train contains non-finite values (NaN, +inf, or -inf)")
 
-        # Feature-wise mean
         means = np.mean(X_train, axis=0, dtype=np.float64)
-
-        # Feature-wise population standard deviation (ddof=0)
         stds = np.std(X_train, axis=0, ddof=0, dtype=np.float64)
-
-        # Constant features handling: when std == 0.0, use scale = 1.0.
-        # Transformed value becomes (x - mean) / 1.0 = (c - c) / 1.0 = 0.0 without div-by-zero.
         scales = np.where(stds == 0.0, 1.0, stds).astype(np.float64, copy=False)
 
         means_buf = np.ascontiguousarray(means, dtype=np.float64).copy()
@@ -190,8 +196,8 @@ class FittedStandardScaler:
         return cls(
             means=means_buf,
             scales=scales_buf,
-            feature_names=split.feature_names,
-            feature_definitions=split.feature_definitions,
+            feature_names=feature_names,
+            feature_definitions=feature_definitions,
             n_samples_seen=n_samples,
         )
 
@@ -228,6 +234,26 @@ class FittedStandardScaler:
         out = np.ascontiguousarray(res, dtype=np.float64)
         out.flags.writeable = False
         return out
+
+    def transform_features(
+        self,
+        X: np.ndarray,
+        feature_names: tuple[str, ...],
+        feature_definitions: tuple[FeatureDefinition, ...],
+    ) -> np.ndarray:
+        """Validate schema + finiteness and standardize a raw feature array."""
+        if not isinstance(X, np.ndarray):
+            raise TypeError(f"X must be a numpy ndarray, got {type(X).__name__}")
+        if X.ndim != 2:
+            raise ValueError(f"X must be a 2D array, got {X.ndim}D")
+        self._verify_schema_compatibility(feature_names, feature_definitions)
+        if X.shape[1] != len(self.feature_names):
+            raise ValueError(
+                f"X feature width ({X.shape[1]}) does not match scaler ({len(self.feature_names)})"
+            )
+        if not bool(np.all(np.isfinite(X))):
+            raise ValueError("X contains non-finite values (NaN, +inf, or -inf)")
+        return self._transform_array(X)
 
     def transform_split(self, split: NumpySplit) -> PreprocessedSplit:
         """Standardize all partitions of a NumpySplit using training-fitted parameters.
