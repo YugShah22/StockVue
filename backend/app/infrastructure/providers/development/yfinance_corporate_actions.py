@@ -9,13 +9,14 @@ from uuid import UUID
 
 import yfinance as yf
 
-from app.core.exceptions import DataProviderError, InstrumentNotFoundError, ProviderRateLimitError
+from app.core.exceptions import DataProviderError, InstrumentNotFoundError
 from app.domain.enums.price_basis import PriceBasis
 from app.domain.providers.corporate_actions import (
     CorporateActionsProvider,
     RawCorporateActionEvent,
 )
 from app.domain.repositories.instrument_repository import InstrumentRepository
+from app.infrastructure.providers._http_errors import raise_classified_provider_error
 
 
 class YFinanceCorporateActionsProvider(CorporateActionsProvider):
@@ -50,10 +51,7 @@ class YFinanceCorporateActionsProvider(CorporateActionsProvider):
 
     @staticmethod
     def _handle_provider_error(exc: Exception, ticker: str) -> None:
-        message = str(exc).lower()
-        if "429" in message or "rate limit" in message or "too many requests" in message:
-            raise ProviderRateLimitError(f"yfinance rate limit reached for {ticker}.") from exc
-        raise DataProviderError(f"Failed to retrieve corporate actions for {ticker}.") from exc
+        raise_classified_provider_error(exc, ticker, context_label="retrieve corporate actions")
 
     def get_corporate_actions(
         self,

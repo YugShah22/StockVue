@@ -8,6 +8,7 @@ from app.core.exceptions import DataProviderError
 from app.domain.entities.fundamental_record import FundamentalRecord
 from app.domain.providers.fundamentals import FundamentalsProvider
 from app.domain.repositories.instrument_repository import InstrumentRepository
+from app.infrastructure.providers._http_errors import raise_classified_provider_error
 
 
 class YFinanceFundamentalsProvider(FundamentalsProvider):
@@ -26,9 +27,7 @@ class YFinanceFundamentalsProvider(FundamentalsProvider):
         instrument = self._instrument_repository.get_by_id(instrument_id)
 
         if instrument is None:
-            raise DataProviderError(
-                f"Instrument not found: {instrument_id}"
-            )
+            raise DataProviderError(f"Instrument not found: {instrument_id}")
 
         ticker_symbol = self._resolve_ticker_symbol(
             str(instrument.exchange_code),
@@ -41,9 +40,7 @@ class YFinanceFundamentalsProvider(FundamentalsProvider):
                 freq="yearly",
             )
         except Exception as exc:
-            raise DataProviderError(
-                f"Failed to fetch fundamentals for {ticker_symbol}"
-            ) from exc
+            raise_classified_provider_error(exc, ticker_symbol, context_label="fetch fundamentals")
 
         if income_statement.empty:
             return []
@@ -65,9 +62,7 @@ class YFinanceFundamentalsProvider(FundamentalsProvider):
                 try:
                     decimal_value = Decimal(str(value))
                 except Exception as exc:
-                    raise DataProviderError(
-                        f"Invalid fundamental value for {metric_name}"
-                    ) from exc
+                    raise DataProviderError(f"Invalid fundamental value for {metric_name}") from exc
 
                 records.append(
                     FundamentalRecord(
@@ -93,6 +88,4 @@ class YFinanceFundamentalsProvider(FundamentalsProvider):
         if exchange == "BSE":
             return f"{symbol}.BO"
 
-        raise DataProviderError(
-            f"Unsupported exchange for yfinance: {exchange_code}"
-        )
+        raise DataProviderError(f"Unsupported exchange for yfinance: {exchange_code}")

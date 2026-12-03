@@ -15,6 +15,7 @@ class IngestionRun:
     inserted_count: int = 0
     updated_count: int = 0
     skipped_count: int = 0
+    quarantined_count: int = 0
     error_message: str | None = None
     run_id: UUID = field(default_factory=uuid4)
 
@@ -25,11 +26,15 @@ class IngestionRun:
 
         self.provider = self.provider.strip()
         self.status = self.status.strip().upper()
-        allowed_statuses = {"RUNNING", "SUCCESS", "FAILED"}
+        allowed_statuses = {
+            "RUNNING",
+            "SUCCESS",
+            "COMPLETED",
+            "PARTIALLY_FAILED",
+            "FAILED",
+        }
         if self.status not in allowed_statuses:
-            raise ValueError(
-                f"Invalid status: {self.status!r}. Must be one of: {allowed_statuses}"
-            )
+            raise ValueError(f"Invalid status: {self.status!r}. Must be one of: {allowed_statuses}")
 
         if self.started_at.tzinfo is None:
             raise ValueError("started_at must be timezone-aware")
@@ -45,6 +50,7 @@ class IngestionRun:
             ("inserted_count", self.inserted_count),
             ("updated_count", self.updated_count),
             ("skipped_count", self.skipped_count),
+            ("quarantined_count", self.quarantined_count),
         ]:
-            if count_val < 0:
+            if isinstance(count_val, bool) or count_val < 0:
                 raise ValueError(f"{count_name} cannot be negative")

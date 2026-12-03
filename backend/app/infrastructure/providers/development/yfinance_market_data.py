@@ -8,12 +8,12 @@ import yfinance as yf
 from app.core.exceptions import (
     DataProviderError,
     InstrumentNotFoundError,
-    ProviderRateLimitError,
 )
 from app.domain.entities.market_bar import MarketBar
 from app.domain.enums.price_basis import PriceBasis
 from app.domain.providers.market_data import MarketDataProvider, MarketQuote
 from app.domain.repositories.instrument_repository import InstrumentRepository
+from app.infrastructure.providers._http_errors import raise_classified_provider_error
 
 
 class YFinanceMarketDataProvider(MarketDataProvider):
@@ -63,13 +63,7 @@ class YFinanceMarketDataProvider(MarketDataProvider):
 
     @staticmethod
     def _handle_provider_error(exc: Exception, ticker: str) -> None:
-
-        message = str(exc).lower()
-
-        if "429" in message or "rate limit" in message or "too many requests" in message:
-            raise ProviderRateLimitError(f"yfinance rate limit reached for {ticker}.") from exc
-
-        raise DataProviderError(f"Failed to retrieve market data for {ticker}.") from exc
+        raise_classified_provider_error(exc, ticker, context_label="retrieve market data")
 
     def get_bars(
         self,

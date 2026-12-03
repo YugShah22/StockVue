@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -25,6 +27,12 @@ from app.domain.repositories.instrument_repository import InstrumentRepository
 from app.domain.repositories.quarantined_corporate_action_repository import (
     QuarantinedCorporateActionRepository,
 )
+from app.services.ingestion_reliability import (
+    atomic_repository_transaction,
+    finalize_ingestion_run_failure,
+    finalize_ingestion_run_success,
+)
+from app.services.retry import RetryPolicy, execute_with_retry
 
 _SPLIT_ALIASES: Final[frozenset[str]] = frozenset({"split", "stock_split", "subdivision"})
 _DIVIDEND_ALIASES: Final[frozenset[str]] = frozenset({"dividend", "cash_dividend"})
@@ -67,12 +75,16 @@ class CorporateActionIngestionService:
         corporate_actions_provider: CorporateActionsProvider,
         quarantined_action_repository: QuarantinedCorporateActionRepository | None = None,
         ingestion_run_repository: IngestionRunRepository | None = None,
+        retry_policy: RetryPolicy | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._instrument_repository = instrument_repository
         self._corporate_action_repository = corporate_action_repository
         self._corporate_actions_provider = corporate_actions_provider
         self._quarantined_action_repository = quarantined_action_repository
         self._ingestion_run_repository = ingestion_run_repository
+        self._retry_policy = retry_policy if retry_policy is not None else RetryPolicy()
+        self._sleep = sleep
 
     def ingest(
         self,
@@ -82,6 +94,8 @@ class CorporateActionIngestionService:
     ) -> CorporateActionIngestionResult:
         if start_date > end_date:
             raise ValueError(f"start_date ({start_date}) cannot be after end_date ({end_date})")
+        if self._instrument_repository.get_by_id(instrument_id) is None:
+            raise InstrumentNotFoundError(f"Instrument not found: {instrument_id}")
 
         provider_name = getattr(
             self._corporate_actions_provider,
@@ -106,21 +120,28 @@ class CorporateActionIngestionService:
                 end_date=end_date,
                 provider_name=provider_name,
             )
-            if self._ingestion_run_repository is not None:
-                run.status = "SUCCESS"
-                run.completed_at = datetime.now(UTC)
-                run.received_count = result.received_count
-                run.inserted_count = result.inserted_count
-                run.updated_count = result.updated_count
-                run.skipped_count = result.skipped_count + result.quarantined_count
-                self._ingestion_run_repository.save(run)
+            warning_summary = (
+                "; ".join(q.reason for q in result.quarantined_actions[:5])
+                if result.quarantined_count > 0
+                else None
+            )
+            finalize_ingestion_run_success(
+                self._ingestion_run_repository,
+                run,
+                received_count=result.received_count,
+                inserted_count=result.inserted_count,
+                updated_count=result.updated_count,
+                skipped_count=result.skipped_count,
+                quarantined_count=result.quarantined_count,
+                warning_summary=warning_summary,
+            )
             return result
         except Exception as exc:
-            if self._ingestion_run_repository is not None:
-                run.status = "FAILED"
-                run.completed_at = datetime.now(UTC)
-                run.error_message = str(exc)
-                self._ingestion_run_repository.save(run)
+            finalize_ingestion_run_failure(
+                self._ingestion_run_repository,
+                run,
+                exc,
+            )
             raise
 
     def _execute_ingest(
@@ -130,26 +151,31 @@ class CorporateActionIngestionService:
         end_date: date,
         provider_name: str,
     ) -> CorporateActionIngestionResult:
-        instrument = self._instrument_repository.get_by_id(instrument_id)
-        if instrument is None:
-            raise InstrumentNotFoundError(f"Instrument not found: {instrument_id}")
-
-        events = self._corporate_actions_provider.get_corporate_actions(
-            instrument_id=instrument_id,
-            start_date=start_date,
-            end_date=end_date,
-        )
-
-        existing_actions = self._corporate_action_repository.get_by_instrument(
-            instrument_id=instrument_id,
-            start_date=start_date,
-            end_date=end_date,
-        )
-        existing_quarantined = (
-            self._quarantined_action_repository.get_by_instrument(
+        events = execute_with_retry(
+            lambda: self._corporate_actions_provider.get_corporate_actions(
                 instrument_id=instrument_id,
                 start_date=start_date,
                 end_date=end_date,
+            ),
+            policy=self._retry_policy,
+            sleep=self._sleep,
+            operation_name=f"corporate_actions.get_corporate_actions({instrument_id})",
+        )
+
+        existing_actions = list(
+            self._corporate_action_repository.get_by_instrument(
+                instrument_id=instrument_id,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        )
+        existing_quarantined = (
+            list(
+                self._quarantined_action_repository.get_by_instrument(
+                    instrument_id=instrument_id,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
             )
             if self._quarantined_action_repository is not None
             else []
@@ -159,6 +185,8 @@ class CorporateActionIngestionService:
         updated_count = 0
         skipped_count = 0
         quarantined_records: list[QuarantinedCorporateAction] = []
+        actions_to_save: list[CorporateAction] = []
+        quarantines_to_save: list[QuarantinedCorporateAction] = []
 
         for event in events:
             if event.instrument_id != instrument_id:
@@ -171,7 +199,7 @@ class CorporateActionIngestionService:
                         f"{event.instrument_id}, expected {instrument_id}"
                     ),
                 )
-                self._persist_quarantine(quarantined, existing_quarantined)
+                self._queue_quarantine(quarantined, existing_quarantined, quarantines_to_save)
                 quarantined_records.append(quarantined)
                 continue
 
@@ -185,7 +213,7 @@ class CorporateActionIngestionService:
                         f"[{start_date}, {end_date}]"
                     ),
                 )
-                self._persist_quarantine(quarantined, existing_quarantined)
+                self._queue_quarantine(quarantined, existing_quarantined, quarantines_to_save)
                 quarantined_records.append(quarantined)
                 continue
 
@@ -197,7 +225,7 @@ class CorporateActionIngestionService:
                     provider_name=provider_name,
                     reason=unsupported_reason,
                 )
-                self._persist_quarantine(quarantined, existing_quarantined)
+                self._queue_quarantine(quarantined, existing_quarantined, quarantines_to_save)
                 quarantined_records.append(quarantined)
                 continue
 
@@ -210,7 +238,7 @@ class CorporateActionIngestionService:
                     provider_name=provider_name,
                     reason=f"Invalid corporate action parameters: {exc}",
                 )
-                self._persist_quarantine(quarantined, existing_quarantined)
+                self._queue_quarantine(quarantined, existing_quarantined, quarantines_to_save)
                 quarantined_records.append(quarantined)
                 continue
 
@@ -227,13 +255,13 @@ class CorporateActionIngestionService:
                         "quarantined rather than persisting ambiguous share basis."
                     ),
                 )
-                self._persist_quarantine(quarantined, existing_quarantined)
+                self._queue_quarantine(quarantined, existing_quarantined, quarantines_to_save)
                 quarantined_records.append(quarantined)
                 continue
 
             matched = self._find_matching_existing(existing_actions, action)
             if matched is None:
-                self._corporate_action_repository.save(action)
+                actions_to_save.append(action)
                 existing_actions.append(action)
                 inserted_count += 1
                 continue
@@ -243,12 +271,23 @@ class CorporateActionIngestionService:
                 continue
 
             action.corporate_action_id = matched.corporate_action_id
-            self._corporate_action_repository.save(action)
+            actions_to_save.append(action)
             matched.value = action.value
             matched.currency = action.currency
             matched.description = action.description
             matched.price_basis = action.price_basis
             updated_count += 1
+
+        if actions_to_save or quarantines_to_save:
+            with atomic_repository_transaction(
+                self._corporate_action_repository,
+                self._quarantined_action_repository,
+            ):
+                for act in actions_to_save:
+                    self._corporate_action_repository.save(act)
+                if self._quarantined_action_repository is not None:
+                    for q_rec in quarantines_to_save:
+                        self._quarantined_action_repository.save(q_rec)
 
         return CorporateActionIngestionResult(
             instrument_id=instrument_id,
@@ -354,10 +393,11 @@ class CorporateActionIngestionService:
             provider=provider_name,
         )
 
-    def _persist_quarantine(
+    def _queue_quarantine(
         self,
         record: QuarantinedCorporateAction,
         existing_quarantined: list[QuarantinedCorporateAction],
+        quarantines_to_save: list[QuarantinedCorporateAction],
     ) -> None:
         if self._quarantined_action_repository is None:
             return
@@ -369,7 +409,7 @@ class CorporateActionIngestionService:
             for q in existing_quarantined
         )
         if not already_exists:
-            self._quarantined_action_repository.save(record)
+            quarantines_to_save.append(record)
             existing_quarantined.append(record)
 
     @staticmethod

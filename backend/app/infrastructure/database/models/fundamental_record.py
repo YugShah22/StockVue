@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
@@ -67,5 +67,14 @@ class FundamentalRecordModel(Base):
             "fiscal_year",
             "fiscal_quarter",
             name="uq_fundamental_record_period_metric",
+        ),
+        Index(
+            "ux_fundamental_records_natural_key",
+            "instrument_id",
+            "period_end",
+            "metric_name",
+            func.coalesce(fiscal_year, -1),
+            func.coalesce(fiscal_quarter, -1),
+            unique=True,
         ),
     )
