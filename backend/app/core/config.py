@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://stockvue:stockvue@localhost:5432/stockvue"
     test_database_url: str | None = None
 
+    # ------------------------------------------------------------------
+    # Ingestion Reliability
+    # ------------------------------------------------------------------
+    INGESTION_RETRY_MAX_ATTEMPTS: int = 3
+    INGESTION_RETRY_INITIAL_DELAY_SECONDS: float = 1.0
+    INGESTION_RETRY_BACKOFF_MULTIPLIER: float = 2.0
+    INGESTION_RETRY_MAX_DELAY_SECONDS: float = 30.0
+
     @property
     def is_development(self) -> bool:
         return self.ENVIRONMENT == Environment.DEVELOPMENT

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
@@ -21,6 +22,12 @@ from app.domain.repositories.ingestion_run_repository import IngestionRunReposit
 from app.domain.repositories.instrument_repository import InstrumentRepository
 from app.domain.value_objects.exchange_code import ExchangeCode
 from app.domain.value_objects.symbol import Symbol
+from app.services.ingestion_reliability import (
+    atomic_repository_transaction,
+    finalize_ingestion_run_failure,
+    finalize_ingestion_run_success,
+)
+from app.services.retry import RetryPolicy, execute_with_retry
 
 
 @dataclass(frozen=True)
@@ -82,11 +89,15 @@ class IndexConstituentIngestionService:
         index_constituent_repository: IndexConstituentRepository,
         constituents_provider: IndexConstituentsProvider | None = None,
         ingestion_run_repository: IngestionRunRepository | None = None,
+        retry_policy: RetryPolicy | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._instrument_repository = instrument_repository
         self._constituent_repository = index_constituent_repository
         self._provider = constituents_provider
         self._ingestion_run_repository = ingestion_run_repository
+        self._retry_policy = retry_policy if retry_policy is not None else RetryPolicy()
+        self._sleep = sleep
 
     def ingest(
         self,
@@ -127,10 +138,16 @@ class IndexConstituentIngestionService:
             if events is not None:
                 raw_events = events
             elif self._provider is not None:
-                raw_events = self._provider.get_membership_events(
-                    normalized_index,
-                    start_date=start_date,
-                    end_date=end_date,
+                provider = self._provider
+                raw_events = execute_with_retry(
+                    lambda: provider.get_membership_events(
+                        normalized_index,
+                        start_date=start_date,
+                        end_date=end_date,
+                    ),
+                    policy=self._retry_policy,
+                    sleep=self._sleep,
+                    operation_name=f"index_constituents.get_membership_events({normalized_index.value})",
                 )
             else:
                 raise ValueError(
@@ -146,21 +163,28 @@ class IndexConstituentIngestionService:
                 strict=strict,
             )
 
-            if self._ingestion_run_repository is not None:
-                run.status = "SUCCESS"
-                run.completed_at = datetime.now(UTC)
-                run.received_count = result.received_count
-                run.inserted_count = result.inserted_count
-                run.updated_count = result.superseded_count
-                run.skipped_count = result.skipped_count + result.quarantined_count
-                self._ingestion_run_repository.save(run)
+            warning_summary = (
+                "; ".join(q.reason for q in result.quarantined_events[:5])
+                if result.quarantined_count > 0
+                else None
+            )
+            finalize_ingestion_run_success(
+                self._ingestion_run_repository,
+                run,
+                received_count=result.received_count,
+                inserted_count=result.inserted_count,
+                updated_count=result.superseded_count,
+                skipped_count=result.skipped_count,
+                quarantined_count=result.quarantined_count,
+                warning_summary=warning_summary,
+            )
             return result
         except Exception as exc:
-            if self._ingestion_run_repository is not None:
-                run.status = "FAILED"
-                run.completed_at = datetime.now(UTC)
-                run.error_message = str(exc)
-                self._ingestion_run_repository.save(run)
+            finalize_ingestion_run_failure(
+                self._ingestion_run_repository,
+                run,
+                exc,
+            )
             raise
 
     def correct_membership(
@@ -332,11 +356,15 @@ class IndexConstituentIngestionService:
                 f"contradictory membership event(s) for {normalized_index.value}: {reasons}"
             )
 
-        # Phase 2: Persist validated operations only after full batch planning succeeds
-        for entity in planned_adds:
-            self._constituent_repository.add(entity)
-        for prior_id, replacement, superseded_at in planned_supersessions:
-            self._constituent_repository.supersede_and_add(prior_id, replacement, superseded_at)
+        # Phase 2: Persist validated operations atomically only after full batch planning succeeds
+        if planned_adds or planned_supersessions:
+            with atomic_repository_transaction(self._constituent_repository):
+                for entity in planned_adds:
+                    self._constituent_repository.add(entity)
+                for prior_id, replacement, superseded_at in planned_supersessions:
+                    self._constituent_repository.supersede_and_add(
+                        prior_id, replacement, superseded_at
+                    )
 
         return IndexConstituentIngestionResult(
             index_code=normalized_index,

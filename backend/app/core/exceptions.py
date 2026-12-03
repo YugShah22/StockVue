@@ -67,6 +67,34 @@ class ProviderRateLimitError(BaseDomainError):
 
     code = "PROVIDER_RATE_LIMIT"
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        detail: str | None = None,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(message, detail=detail)
+        self.retry_after = retry_after
+
+
+class TransientProviderError(DataProviderError):
+    """Raised when a data provider fails due to a transient network or 5xx error."""
+
+    code = "TRANSIENT_PROVIDER_ERROR"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        detail: str | None = None,
+        retry_after: float | None = None,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message, detail=detail)
+        self.retry_after = retry_after
+        self.status_code = status_code
+
 
 # ---------------------------------------------------------------------------
 # Domain / business logic errors

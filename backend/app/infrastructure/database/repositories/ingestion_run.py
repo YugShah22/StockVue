@@ -47,20 +47,13 @@ class PostgresIngestionRunRepository(IngestionRunRepository):
         ingestion_type: str,
         instrument_id: UUID | None = None,
     ) -> IngestionRun | None:
-        statement = (
-            select(IngestionRunModel)
-            .where(
-                IngestionRunModel.ingestion_type == ingestion_type.strip().lower()
-            )
+        statement = select(IngestionRunModel).where(
+            IngestionRunModel.ingestion_type == ingestion_type.strip().lower()
         )
         if instrument_id is not None:
-            statement = statement.where(
-                IngestionRunModel.instrument_id == instrument_id
-            )
+            statement = statement.where(IngestionRunModel.instrument_id == instrument_id)
 
-        statement = statement.order_by(
-            IngestionRunModel.started_at.desc()
-        ).limit(1)
+        statement = statement.order_by(IngestionRunModel.started_at.desc()).limit(1)
 
         model = self.session.scalar(statement)
         if model is None:
@@ -85,6 +78,7 @@ class PostgresIngestionRunRepository(IngestionRunRepository):
                 inserted_count=run.inserted_count,
                 updated_count=run.updated_count,
                 skipped_count=run.skipped_count,
+                quarantined_count=run.quarantined_count,
                 error_message=run.error_message,
             )
             self.session.add(model)
@@ -99,6 +93,7 @@ class PostgresIngestionRunRepository(IngestionRunRepository):
             model.inserted_count = run.inserted_count
             model.updated_count = run.updated_count
             model.skipped_count = run.skipped_count
+            model.quarantined_count = run.quarantined_count
             model.error_message = run.error_message
 
         self.session.flush()
@@ -117,5 +112,6 @@ class PostgresIngestionRunRepository(IngestionRunRepository):
             inserted_count=model.inserted_count,
             updated_count=model.updated_count,
             skipped_count=model.skipped_count,
+            quarantined_count=model.quarantined_count,
             error_message=model.error_message,
         )
