@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     # Database
     # ------------------------------------------------------------------
     database_url: str = "postgresql+psycopg://stockvue:stockvue@localhost:5432/stockvue"
+    test_database_url: str | None = None
 
     @property
     def is_development(self) -> bool:
