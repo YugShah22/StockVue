@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from uuid import UUID
 
 from app.domain.prediction.dataset import DatasetRow, FeatureMatrix
+from app.domain.prediction.panel_dataset import PanelFeatureMatrix
 from app.domain.prediction.split_config import SplitConfig
 from app.domain.prediction.split_result import SplitBoundary, SplitResult
-from app.services.prediction._purge import _apply_purge_and_embargo
+from app.services.prediction._purge import (
+    _apply_purge_and_embargo,
+    _apply_purge_and_embargo_by_date,
+)
 
 
 class DatasetValidator:
@@ -90,6 +95,56 @@ class DatasetValidator:
             prev_obs = row.observation_date
 
 
+class PanelDatasetValidator:
+    """Validates a :class:`~app.domain.prediction.panel_dataset.PanelFeatureMatrix`."""
+
+    def validate(self, panel: PanelFeatureMatrix) -> None:
+        if not isinstance(panel, PanelFeatureMatrix):
+            raise TypeError(
+                f"PanelDatasetValidator.validate expects a PanelFeatureMatrix, got {type(panel).__name__}"
+            )
+        if len(panel.rows) == 0:
+            raise ValueError("PanelFeatureMatrix must contain at least one row")
+        if len(set(panel.feature_names)) != len(panel.feature_names):
+            raise ValueError(
+                f"PanelFeatureMatrix.feature_names contains duplicates; found {panel.feature_names}"
+            )
+
+        inst_set = set(panel.instrument_ids)
+        seen_keys: set[tuple[UUID, date]] = set()
+        prev_order: tuple[date, UUID] | None = None
+        for i, row in enumerate(panel.rows):
+            if row.instrument_id not in inst_set:
+                raise ValueError(
+                    f"PanelFeatureMatrix.rows[{i}].instrument_id ({row.instrument_id}) "
+                    "is not declared in panel.instrument_ids"
+                )
+            key = (row.instrument_id, row.observation_date)
+            if key in seen_keys:
+                raise ValueError(f"PanelFeatureMatrix.rows[{i}] has duplicate sample key {key}")
+            seen_keys.add(key)
+            order_key = (row.observation_date, row.instrument_id)
+            if prev_order is not None and order_key <= prev_order:
+                raise ValueError(
+                    "PanelFeatureMatrix rows are not sorted by (observation_date, instrument_id)"
+                )
+            if row.realization_date <= row.observation_date:
+                raise ValueError(
+                    f"PanelFeatureMatrix.rows[{i}] realization_date ({row.realization_date}) "
+                    f"must be strictly after observation_date ({row.observation_date})"
+                )
+            for j, fv in enumerate(row.feature_values):
+                if not fv.is_finite():
+                    raise ValueError(
+                        f"PanelFeatureMatrix.rows[{i}].feature_values[{j}] is not finite: {fv}"
+                    )
+            if not row.target_value.is_finite():
+                raise ValueError(
+                    f"PanelFeatureMatrix.rows[{i}].target_value is not finite: {row.target_value}"
+                )
+            prev_order = order_key
+
+
 class DatasetSplitter:
     """Splits a validated :class:FeatureMatrix chronologically into train / val / test sets.
 
@@ -138,10 +193,15 @@ class DatasetSplitter:
 
     def __init__(self) -> None:
         self._validator = DatasetValidator()
+        self._panel_validator = PanelDatasetValidator()
 
     @property
     def validator(self) -> DatasetValidator:
         return self._validator
+
+    @property
+    def panel_validator(self) -> PanelDatasetValidator:
+        return self._panel_validator
 
     def split(self, matrix: FeatureMatrix, config: SplitConfig) -> SplitResult:
         """Split *matrix* chronologically according to *config*.
@@ -260,4 +320,97 @@ class DatasetSplitter:
             test_rows_purged=test_purged,
             test_rows_embargoed=test_embargoed,
             total_rows=n,
+        )
+
+    def split_panel(self, panel: PanelFeatureMatrix, config: SplitConfig) -> SplitResult:
+        """Split a multi-instrument ``PanelFeatureMatrix`` strictly by chronological observation date.
+
+        All constituents sharing an ``observation_date`` remain in the same partition,
+        target-interval purging compares against the maximum ``realization_date`` across
+        all instruments in preceding partitions, and ``embargo_bars`` advances by distinct
+        observation dates.
+        """
+        if not isinstance(config, SplitConfig):
+            raise TypeError(f"config must be a SplitConfig, got {type(config).__name__}")
+
+        self._panel_validator.validate(panel)
+
+        dates = panel.unique_observation_dates
+        num_dates = len(dates)
+        train_d = math.floor(config.train_fraction * num_dates)
+        val_d = math.floor(config.val_fraction * num_dates)
+        test_d = num_dates - train_d - val_d
+
+        if train_d < 1 or val_d < 1 or test_d < 1:
+            raise ValueError(
+                f"SplitConfig fractions ({config.train_fraction}, {config.val_fraction}, "
+                f"{config.test_fraction}) allocate empty date partition from {num_dates} "
+                f"distinct panel dates (train={train_d}, val={val_d}, test={test_d})"
+            )
+
+        train_date_set = set(dates[:train_d])
+        val_date_set = set(dates[train_d : train_d + val_d])
+
+        train_raw_list: list[DatasetRow] = []
+        val_raw_list: list[DatasetRow] = []
+        test_raw_list: list[DatasetRow] = []
+        for row in panel.rows:
+            if row.observation_date in train_date_set:
+                train_raw_list.append(row)
+            elif row.observation_date in val_date_set:
+                val_raw_list.append(row)
+            else:
+                test_raw_list.append(row)
+
+        train_raw = tuple(train_raw_list)
+        val_raw = tuple(val_raw_list)
+        test_raw = tuple(test_raw_list)
+
+        max_train_realization = max(r.realization_date for r in train_raw)
+        val_rows, val_purged, val_embargoed = _apply_purge_and_embargo_by_date(
+            segment=val_raw,
+            max_prior_realization_date=max_train_realization,
+            purge_overlap=config.purge_overlap,
+            embargo_bars=config.embargo_bars,
+        )
+        if len(val_rows) == 0:
+            raise ValueError(
+                f"Purging and embargo removed all rows from validation split "
+                f"({val_purged} purged, {val_embargoed} embargoed)"
+            )
+
+        max_prior_realization = max(
+            max_train_realization,
+            max(r.realization_date for r in val_rows),
+        )
+        test_rows, test_purged, test_embargoed = _apply_purge_and_embargo_by_date(
+            segment=test_raw,
+            max_prior_realization_date=max_prior_realization,
+            purge_overlap=config.purge_overlap,
+            embargo_bars=config.embargo_bars,
+        )
+        if len(test_rows) == 0:
+            raise ValueError(
+                f"Purging and embargo removed all rows from test split "
+                f"({test_purged} purged, {test_embargoed} embargoed)"
+            )
+
+        boundary = SplitBoundary(
+            last_train_observation_date=train_raw[-1].observation_date,
+            first_val_observation_date=val_rows[0].observation_date,
+            last_val_observation_date=val_rows[-1].observation_date,
+            first_test_observation_date=test_rows[0].observation_date,
+        )
+
+        return SplitResult(
+            train_rows=train_raw,
+            val_rows=val_rows,
+            test_rows=test_rows,
+            config=config,
+            boundary=boundary,
+            val_rows_purged=val_purged,
+            val_rows_embargoed=val_embargoed,
+            test_rows_purged=test_purged,
+            test_rows_embargoed=test_embargoed,
+            total_rows=len(panel.rows),
         )

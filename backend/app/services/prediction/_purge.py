@@ -83,3 +83,46 @@ def _apply_purge_and_embargo(
         remaining = remaining[embargo_cut:]
 
     return remaining, purged_count, embargoed_count
+
+
+def _apply_purge_and_embargo_by_date(
+    segment: tuple[DatasetRow, ...],
+    max_prior_realization_date: date,
+    purge_overlap: bool,
+    embargo_bars: int,
+) -> tuple[tuple[DatasetRow, ...], int, int]:
+    """Apply date-aligned purging and embargo across multi-instrument panel rows.
+
+    Unlike single-instrument :func:`_apply_purge_and_embargo`, embargo counts distinct
+    cross-sectional observation dates rather than individual stock-rows so an
+    embargo cannot split a trading day partway across constituents.
+    """
+    purged_count = 0
+    embargoed_count = 0
+    remaining = segment
+
+    if purge_overlap and remaining:
+        cut = 0
+        for row in remaining:
+            if row.observation_date < max_prior_realization_date:
+                cut += 1
+            else:
+                break
+        purged_count = cut
+        remaining = remaining[cut:]
+
+    if embargo_bars > 0 and remaining:
+        seen_dates: list[date] = []
+        last_seen: date | None = None
+        cut_idx = len(remaining)
+        for idx, row in enumerate(remaining):
+            if row.observation_date != last_seen:
+                if len(seen_dates) >= embargo_bars:
+                    cut_idx = idx
+                    break
+                seen_dates.append(row.observation_date)
+                last_seen = row.observation_date
+        embargoed_count = cut_idx
+        remaining = remaining[cut_idx:]
+
+    return remaining, purged_count, embargoed_count

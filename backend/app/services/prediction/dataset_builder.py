@@ -1,7 +1,7 @@
 import math
 from bisect import bisect_right
-from collections.abc import Sequence
-from datetime import date, datetime
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
@@ -23,6 +23,11 @@ from app.domain.prediction.calculators.total_return_calculator import (
 from app.domain.prediction.dataset import DatasetRow, FeatureMatrix
 from app.domain.prediction.inference_matrix import InferenceMatrix
 from app.domain.prediction.inference_row import InferenceRow
+from app.domain.prediction.panel_dataset import (
+    PanelFeatureMatrix,
+    PanelInferenceMatrix,
+    PanelInstrumentSummary,
+)
 from app.domain.prediction.target_definition import TargetDefinition
 from app.domain.prediction.universe import UniverseFilter, UniverseSelector, coerce_universe_filter
 from app.domain.repositories.corporate_action_repository import (
@@ -31,6 +36,7 @@ from app.domain.repositories.corporate_action_repository import (
 from app.domain.repositories.index_constituent_repository import (
     IndexConstituentRepository,
 )
+from app.domain.repositories.market_bar_repository import MarketBarRepository
 from app.domain.repositories.quarantined_corporate_action_repository import (
     QuarantinedCorporateActionRepository,
 )
@@ -167,6 +173,7 @@ class DatasetBuilder:
         quarantined_action_repository: QuarantinedCorporateActionRepository | None = None,
         index_constituent_repository: IndexConstituentRepository | None = None,
         universe_selector: UniverseSelector | None = None,
+        market_bar_repository: MarketBarRepository | None = None,
     ) -> None:
         if not isinstance(feature_engine, FeatureEngine):
             raise TypeError(
@@ -210,6 +217,13 @@ class DatasetBuilder:
             raise TypeError(
                 f"universe_selector must be a UniverseSelector instance, got {type(universe_selector).__name__}"
             )
+        if market_bar_repository is not None and not isinstance(
+            market_bar_repository, MarketBarRepository
+        ):
+            raise TypeError(
+                f"market_bar_repository must be a MarketBarRepository instance, "
+                f"got {type(market_bar_repository).__name__}"
+            )
         self._feature_engine = feature_engine
         self._target_calculator = target_calculator or ForwardReturnCalculator()
         self._corporate_action_repository = corporate_action_repository
@@ -225,6 +239,7 @@ class DatasetBuilder:
                 else None
             )
         )
+        self._market_bar_repository = market_bar_repository
 
     @property
     def feature_engine(self) -> FeatureEngine:
@@ -253,6 +268,10 @@ class DatasetBuilder:
     @property
     def universe_selector(self) -> UniverseSelector | None:
         return self._universe_selector
+
+    @property
+    def market_bar_repository(self) -> MarketBarRepository | None:
+        return self._market_bar_repository
 
     def _apply_universe_filter(
         self,
@@ -799,4 +818,519 @@ class DatasetBuilder:
             feature_definitions=tuple(features),
             rows=tuple(rows),
             dropped_incomplete_feature_count=dropped_incomplete_feature_count,
+        )
+
+    def _validate_feature_list(
+        self, features: Sequence[FeatureDefinition]
+    ) -> tuple[list[str], int]:
+        if not isinstance(features, Sequence) or isinstance(features, (str, bytes)):
+            raise TypeError("features must be a sequence of FeatureDefinition")
+        if len(features) == 0:
+            raise ValueError("At least one FeatureDefinition must be supplied")
+        feature_names: list[str] = []
+        seen_names: set[str] = set()
+        for i, defn in enumerate(features):
+            if not isinstance(defn, FeatureDefinition):
+                raise TypeError(
+                    f"features[{i}] must be a FeatureDefinition instance, got {type(defn).__name__}"
+                )
+            col_name = generate_feature_name(defn)
+            if col_name in seen_names:
+                raise ValueError(
+                    f"Duplicate feature configuration or column name collision detected: '{col_name}'"
+                )
+            seen_names.add(col_name)
+            feature_names.append(col_name)
+        return feature_names, _estimate_max_feature_lookback(features)
+
+    @staticmethod
+    def _validate_date_window(
+        observation_dates: Sequence[date] | None,
+        start_date: date | None,
+        end_date: date | None,
+    ) -> tuple[list[date] | None, date | None, date | None]:
+        for label, d_val in (("start_date", start_date), ("end_date", end_date)):
+            if d_val is not None:
+                if isinstance(d_val, datetime):
+                    raise TypeError(f"{label} must be a date, not a datetime")
+                if not isinstance(d_val, date):
+                    raise TypeError(f"{label} must be a date instance, got {type(d_val).__name__}")
+        if start_date is not None and end_date is not None and start_date > end_date:
+            raise ValueError(f"start_date ({start_date}) cannot be after end_date ({end_date})")
+
+        req_dates: list[date] | None = None
+        if observation_dates is not None:
+            if not isinstance(observation_dates, Sequence) or isinstance(
+                observation_dates, (str, bytes)
+            ):
+                raise TypeError("observation_dates must be a sequence of date")
+            req_dates = []
+            for i, d in enumerate(observation_dates):
+                if isinstance(d, datetime):
+                    raise TypeError(f"observation_dates[{i}] must be a date, not a datetime")
+                if not isinstance(d, date):
+                    raise TypeError(
+                        f"observation_dates[{i}] must be a date instance, got {type(d).__name__}"
+                    )
+                req_dates.append(d)
+            if len(req_dates) != len(set(req_dates)):
+                raise ValueError("Duplicate observation dates requested")
+            req_dates = sorted(req_dates)
+            if start_date is not None or end_date is not None:
+                req_dates = [
+                    d
+                    for d in req_dates
+                    if (start_date is None or d >= start_date)
+                    and (end_date is None or d <= end_date)
+                ]
+        return req_dates, start_date, end_date
+
+    @staticmethod
+    def _partition_panel_bars(
+        bars: Sequence[MarketBar] | Mapping[UUID, Sequence[MarketBar]],
+    ) -> dict[UUID, list[MarketBar]]:
+        by_inst: dict[UUID, list[MarketBar]] = {}
+        if isinstance(bars, Mapping):
+            for inst_id, inst_bars in bars.items():
+                if not isinstance(inst_id, UUID):
+                    raise TypeError(
+                        f"bars mapping keys must be UUID instances, got {type(inst_id).__name__}"
+                    )
+                if not isinstance(inst_bars, Sequence) or isinstance(inst_bars, (str, bytes)):
+                    raise TypeError(f"bars[{inst_id}] must be a sequence of MarketBar")
+                bucket: list[MarketBar] = []
+                for idx, bar in enumerate(inst_bars):
+                    if not isinstance(bar, MarketBar):
+                        raise TypeError(
+                            f"bars[{inst_id}][{idx}] must be a MarketBar, got {type(bar).__name__}"
+                        )
+                    if bar.instrument_id != inst_id:
+                        raise ValueError(
+                            f"bars[{inst_id}][{idx}] belongs to instrument {bar.instrument_id}, "
+                            f"expected {inst_id}"
+                        )
+                    bucket.append(bar)
+                by_inst[inst_id] = bucket
+            return by_inst
+
+        if not isinstance(bars, Sequence) or isinstance(bars, (str, bytes)):
+            raise TypeError("bars must be a sequence or mapping of MarketBar")
+        for idx, bar in enumerate(bars):
+            if not isinstance(bar, MarketBar):
+                raise TypeError(f"bars[{idx}] must be a MarketBar, got {type(bar).__name__}")
+            by_inst.setdefault(bar.instrument_id, []).append(bar)
+        return by_inst
+
+    @staticmethod
+    def _partition_panel_items[ItemT: (CorporateAction, QuarantinedCorporateAction)](
+        items: Sequence[ItemT] | Mapping[UUID, Sequence[ItemT]] | None,
+        expected_type: type[ItemT],
+        label: str,
+    ) -> dict[UUID, list[ItemT]] | None:
+        if items is None:
+            return None
+        by_inst: dict[UUID, list[ItemT]] = {}
+        if isinstance(items, Mapping):
+            for inst_id, inst_items in items.items():
+                if not isinstance(inst_id, UUID):
+                    raise TypeError(
+                        f"{label} mapping keys must be UUID instances, got {type(inst_id).__name__}"
+                    )
+                if not isinstance(inst_items, Sequence) or isinstance(inst_items, (str, bytes)):
+                    raise TypeError(f"{label}[{inst_id}] must be a sequence")
+                bucket: list[ItemT] = []
+                for idx, obj in enumerate(inst_items):
+                    if not isinstance(obj, expected_type):
+                        raise TypeError(
+                            f"{label}[{inst_id}][{idx}] must be a {expected_type.__name__}, "
+                            f"got {type(obj).__name__}"
+                        )
+                    if obj.instrument_id != inst_id:
+                        raise ValueError(
+                            f"{label}[{inst_id}][{idx}] belongs to instrument {obj.instrument_id}, "
+                            f"expected {inst_id}"
+                        )
+                    bucket.append(obj)
+                by_inst[inst_id] = bucket
+            return by_inst
+
+        if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
+            raise TypeError(f"{label} must be a sequence or mapping of {expected_type.__name__}")
+        for idx, obj in enumerate(items):
+            if not isinstance(obj, expected_type):
+                raise TypeError(
+                    f"{label}[{idx}] must be a {expected_type.__name__}, got {type(obj).__name__}"
+                )
+            by_inst.setdefault(obj.instrument_id, []).append(obj)
+        return by_inst
+
+    def _prepare_panel_context(
+        self,
+        *,
+        features: Sequence[FeatureDefinition],
+        bars: Sequence[MarketBar] | Mapping[UUID, Sequence[MarketBar]] | None,
+        instrument_ids: Sequence[UUID] | None,
+        universe: UniverseFilter | IndexCode | str | None,
+        observation_dates: Sequence[date] | None,
+        start_date: date | None,
+        end_date: date | None,
+        corporate_actions: Sequence[CorporateAction]
+        | Mapping[UUID, Sequence[CorporateAction]]
+        | None,
+        quarantined_actions: (
+            Sequence[QuarantinedCorporateAction]
+            | Mapping[UUID, Sequence[QuarantinedCorporateAction]]
+            | None
+        ),
+        horizon_bars: int,
+    ) -> tuple[
+        list[str],
+        tuple[UUID, ...],
+        dict[UUID, list[MarketBar]],
+        UniverseFilter | None,
+        list[date] | None,
+        date | None,
+        date | None,
+        dict[UUID, list[CorporateAction]] | None,
+        dict[UUID, list[QuarantinedCorporateAction]] | None,
+    ]:
+        feature_names, max_lookback = self._validate_feature_list(features)
+        req_dates, win_start, win_end = self._validate_date_window(
+            observation_dates, start_date, end_date
+        )
+
+        if instrument_ids is None and universe is None:
+            raise ValueError(
+                "Either instrument_ids or universe must be supplied to construct a panel dataset."
+            )
+
+        resolved_universe: UniverseFilter | None = None
+        if universe is not None:
+            if self._universe_selector is None:
+                raise ValueError(
+                    "Universe filtering requires index_constituent_repository or universe_selector "
+                    "to be configured on DatasetBuilder."
+                )
+            resolved_universe = self._universe_selector.ensure_history_available(universe)
+
+        explicit_ids: tuple[UUID, ...] | None = None
+        if instrument_ids is not None:
+            if not isinstance(instrument_ids, Sequence) or isinstance(instrument_ids, (str, bytes)):
+                raise TypeError("instrument_ids must be a sequence of UUID")
+            checked: list[UUID] = []
+            for idx, inst_id in enumerate(instrument_ids):
+                if not isinstance(inst_id, UUID):
+                    raise TypeError(
+                        f"instrument_ids[{idx}] must be a UUID instance, got {type(inst_id).__name__}"
+                    )
+                checked.append(inst_id)
+            if len(checked) != len(set(checked)):
+                raise ValueError("Duplicate instrument_ids supplied to panel dataset builder")
+            explicit_ids = tuple(sorted(checked))
+
+        if bars is None and self._market_bar_repository is None:
+            raise ValueError(
+                "Either bars must be passed directly or market_bar_repository must be configured "
+                "on DatasetBuilder."
+            )
+
+        bars_by_inst = self._partition_panel_bars(bars) if bars is not None else {}
+        actions_by_inst = self._partition_panel_items(
+            corporate_actions, CorporateAction, "corporate_actions"
+        )
+        quarantined_by_inst = self._partition_panel_items(
+            quarantined_actions, QuarantinedCorporateAction, "quarantined_actions"
+        )
+
+        # Determine effective observation window [eff_start, eff_end] for candidate resolution & DB fetches
+        all_bar_dates = [
+            b.timestamp.date() for inst_list in bars_by_inst.values() for b in inst_list
+        ]
+        eff_start = win_start or (
+            min(req_dates) if req_dates else (min(all_bar_dates) if all_bar_dates else None)
+        )
+        eff_end = win_end or (
+            max(req_dates) if req_dates else (max(all_bar_dates) if all_bar_dates else None)
+        )
+
+        target_ids: tuple[UUID, ...]
+        if explicit_ids is not None:
+            target_ids = explicit_ids
+        else:
+            assert resolved_universe is not None
+            assert self._universe_selector is not None
+            if eff_start is None or eff_end is None:
+                if bars is None:
+                    raise ValueError(
+                        "start_date and end_date (or observation_dates) are required when resolving "
+                        "panel bars from market_bar_repository by universe."
+                    )
+                target_ids = ()
+            elif eff_start > eff_end:
+                target_ids = ()
+            else:
+                target_ids = self._universe_selector.get_candidate_members(
+                    eff_start, eff_end, resolved_universe
+                )
+
+        if bars is None and target_ids:
+            assert self._market_bar_repository is not None
+            if eff_start is None or eff_end is None:
+                raise ValueError(
+                    "start_date and end_date (or observation_dates) are required when loading "
+                    "panel bars from market_bar_repository."
+                )
+            lookback_days = max_lookback * 3 + 30
+            forward_days = horizon_bars * 3 + 30 if horizon_bars > 0 else 1
+            fetch_start_date = (
+                eff_start - timedelta(days=lookback_days)
+                if eff_start > date.min + timedelta(days=lookback_days)
+                else date.min
+            )
+            fetch_end_date = (
+                eff_end + timedelta(days=forward_days)
+                if eff_end < date.max - timedelta(days=forward_days)
+                else date.max
+            )
+            fetch_start_dt = datetime.combine(fetch_start_date, time.min, tzinfo=UTC)
+            fetch_end_dt = datetime.combine(fetch_end_date, time.max, tzinfo=UTC)
+            for inst_id in target_ids:
+                bars_by_inst[inst_id] = list(
+                    self._market_bar_repository.get_bars(inst_id, fetch_start_dt, fetch_end_dt)
+                )
+
+        return (
+            feature_names,
+            target_ids,
+            bars_by_inst,
+            resolved_universe,
+            req_dates,
+            win_start,
+            win_end,
+            actions_by_inst,
+            quarantined_by_inst,
+        )
+
+    @staticmethod
+    def _instrument_observation_dates(
+        inst_bars: Sequence[MarketBar],
+        req_dates: list[date] | None,
+        win_start: date | None,
+        win_end: date | None,
+    ) -> list[date] | None:
+        if req_dates is not None:
+            return req_dates
+        if win_start is None and win_end is None:
+            return None
+        return sorted(
+            {
+                b.timestamp.date()
+                for b in inst_bars
+                if (win_start is None or b.timestamp.date() >= win_start)
+                and (win_end is None or b.timestamp.date() <= win_end)
+            }
+        )
+
+    @staticmethod
+    def _resolve_panel_price_basis(inst_bars: Sequence[MarketBar]) -> PriceBasis | None:
+        bases = {b.price_basis for b in inst_bars}
+        if len(bases) == 1:
+            return next(iter(bases))
+        return None
+
+    def build_panel_dataset(
+        self,
+        features: Sequence[FeatureDefinition],
+        target: TargetDefinition,
+        bars: Sequence[MarketBar] | Mapping[UUID, Sequence[MarketBar]] | None = None,
+        instrument_ids: Sequence[UUID] | None = None,
+        universe: UniverseFilter | IndexCode | str | None = None,
+        observation_dates: Sequence[date] | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        corporate_actions: (
+            Sequence[CorporateAction] | Mapping[UUID, Sequence[CorporateAction]] | None
+        ) = None,
+        quarantined_actions: (
+            Sequence[QuarantinedCorporateAction]
+            | Mapping[UUID, Sequence[QuarantinedCorporateAction]]
+            | None
+        ) = None,
+    ) -> PanelFeatureMatrix:
+        """Construct a deterministic, point-in-time multi-instrument ``PanelFeatureMatrix``."""
+        if not isinstance(target, TargetDefinition):
+            raise TypeError(
+                f"target must be a TargetDefinition instance, got {type(target).__name__}"
+            )
+
+        (
+            feature_names,
+            target_ids,
+            bars_by_inst,
+            resolved_universe,
+            req_dates,
+            win_start,
+            win_end,
+            actions_by_inst,
+            quarantined_by_inst,
+        ) = self._prepare_panel_context(
+            features=features,
+            bars=bars,
+            instrument_ids=instrument_ids,
+            universe=universe,
+            observation_dates=observation_dates,
+            start_date=start_date,
+            end_date=end_date,
+            corporate_actions=corporate_actions,
+            quarantined_actions=quarantined_actions,
+            horizon_bars=target.horizon_bars,
+        )
+
+        all_rows: list[DatasetRow] = []
+        summaries: list[PanelInstrumentSummary] = []
+        total_dropped_features = 0
+        total_dropped_targets = 0
+
+        for inst_id in target_ids:
+            inst_bars = bars_by_inst.get(inst_id, [])
+            inst_obs_dates = self._instrument_observation_dates(
+                inst_bars, req_dates, win_start, win_end
+            )
+            inst_actions = actions_by_inst.get(inst_id, []) if actions_by_inst is not None else None
+            inst_quarantined = (
+                quarantined_by_inst.get(inst_id, []) if quarantined_by_inst is not None else None
+            )
+
+            matrix = self.build_dataset(
+                instrument_id=inst_id,
+                bars=inst_bars,
+                features=features,
+                target=target,
+                observation_dates=inst_obs_dates,
+                corporate_actions=inst_actions,
+                quarantined_actions=inst_quarantined,
+                universe=resolved_universe,
+            )
+            all_rows.extend(matrix.rows)
+            total_dropped_features += matrix.dropped_incomplete_feature_count
+            total_dropped_targets += matrix.dropped_incomplete_target_count
+            summaries.append(
+                PanelInstrumentSummary(
+                    instrument_id=inst_id,
+                    bars_used=len(inst_bars),
+                    retained_row_count=len(matrix.rows),
+                    dropped_incomplete_feature_count=matrix.dropped_incomplete_feature_count,
+                    dropped_incomplete_target_count=matrix.dropped_incomplete_target_count,
+                    first_observation_date=matrix.rows[0].observation_date if matrix.rows else None,
+                    last_observation_date=matrix.rows[-1].observation_date if matrix.rows else None,
+                    price_basis=self._resolve_panel_price_basis(inst_bars),
+                )
+            )
+
+        sorted_rows = tuple(sorted(all_rows, key=lambda r: (r.observation_date, r.instrument_id)))
+        return PanelFeatureMatrix(
+            instrument_ids=target_ids,
+            feature_names=tuple(feature_names),
+            feature_definitions=tuple(features),
+            target_definition=target,
+            rows=sorted_rows,
+            universe=resolved_universe,
+            observation_start=win_start,
+            observation_end=win_end,
+            dropped_incomplete_feature_count=total_dropped_features,
+            dropped_incomplete_target_count=total_dropped_targets,
+            instrument_summaries=tuple(summaries),
+        )
+
+    def build_panel_inference_dataset(
+        self,
+        features: Sequence[FeatureDefinition],
+        bars: Sequence[MarketBar] | Mapping[UUID, Sequence[MarketBar]] | None = None,
+        instrument_ids: Sequence[UUID] | None = None,
+        universe: UniverseFilter | IndexCode | str | None = None,
+        observation_dates: Sequence[date] | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        corporate_actions: (
+            Sequence[CorporateAction] | Mapping[UUID, Sequence[CorporateAction]] | None
+        ) = None,
+        quarantined_actions: (
+            Sequence[QuarantinedCorporateAction]
+            | Mapping[UUID, Sequence[QuarantinedCorporateAction]]
+            | None
+        ) = None,
+    ) -> PanelInferenceMatrix:
+        """Construct a deterministic, unlabeled multi-instrument ``PanelInferenceMatrix``."""
+        (
+            feature_names,
+            target_ids,
+            bars_by_inst,
+            resolved_universe,
+            req_dates,
+            win_start,
+            win_end,
+            actions_by_inst,
+            quarantined_by_inst,
+        ) = self._prepare_panel_context(
+            features=features,
+            bars=bars,
+            instrument_ids=instrument_ids,
+            universe=universe,
+            observation_dates=observation_dates,
+            start_date=start_date,
+            end_date=end_date,
+            corporate_actions=corporate_actions,
+            quarantined_actions=quarantined_actions,
+            horizon_bars=0,
+        )
+
+        all_rows: list[InferenceRow] = []
+        summaries: list[PanelInstrumentSummary] = []
+        total_dropped_features = 0
+
+        for inst_id in target_ids:
+            inst_bars = bars_by_inst.get(inst_id, [])
+            inst_obs_dates = self._instrument_observation_dates(
+                inst_bars, req_dates, win_start, win_end
+            )
+            inst_actions = actions_by_inst.get(inst_id, []) if actions_by_inst is not None else None
+            inst_quarantined = (
+                quarantined_by_inst.get(inst_id, []) if quarantined_by_inst is not None else None
+            )
+
+            matrix = self.build_inference_dataset(
+                instrument_id=inst_id,
+                bars=inst_bars,
+                features=features,
+                observation_dates=inst_obs_dates,
+                corporate_actions=inst_actions,
+                quarantined_actions=inst_quarantined,
+                universe=resolved_universe,
+            )
+            all_rows.extend(matrix.rows)
+            total_dropped_features += matrix.dropped_incomplete_feature_count
+            summaries.append(
+                PanelInstrumentSummary(
+                    instrument_id=inst_id,
+                    bars_used=len(inst_bars),
+                    retained_row_count=len(matrix.rows),
+                    dropped_incomplete_feature_count=matrix.dropped_incomplete_feature_count,
+                    dropped_incomplete_target_count=0,
+                    first_observation_date=matrix.rows[0].observation_date if matrix.rows else None,
+                    last_observation_date=matrix.rows[-1].observation_date if matrix.rows else None,
+                    price_basis=self._resolve_panel_price_basis(inst_bars),
+                )
+            )
+
+        sorted_rows = tuple(sorted(all_rows, key=lambda r: (r.observation_date, r.instrument_id)))
+        return PanelInferenceMatrix(
+            instrument_ids=target_ids,
+            feature_names=tuple(feature_names),
+            feature_definitions=tuple(features),
+            rows=sorted_rows,
+            universe=resolved_universe,
+            observation_start=win_start,
+            observation_end=win_end,
+            dropped_incomplete_feature_count=total_dropped_features,
+            instrument_summaries=tuple(summaries),
         )

@@ -119,3 +119,33 @@ class UniverseSelector:
             knowledge_cutoff=resolved.knowledge_cutoff,
         )
         return tuple(sorted({c.instrument_id for c in active}))
+
+    def get_candidate_members(
+        self,
+        start_date: date,
+        end_date: date,
+        universe: UniverseFilter | IndexCode | str,
+    ) -> tuple[UUID, ...]:
+        """Return sorted unique constituent IDs with any membership interval overlapping ``[start_date, end_date]``."""
+        if isinstance(start_date, datetime) or not isinstance(start_date, date):
+            raise TypeError(f"start_date must be a date instance, got {type(start_date).__name__}")
+        if isinstance(end_date, datetime) or not isinstance(end_date, date):
+            raise TypeError(f"end_date must be a date instance, got {type(end_date).__name__}")
+        if start_date > end_date:
+            raise ValueError(f"start_date ({start_date}) cannot be after end_date ({end_date})")
+
+        resolved = self.ensure_history_available(universe)
+        changes = self._repository.get_membership_changes(
+            resolved.index_code,
+            start_date,
+            end_date,
+            knowledge_cutoff=resolved.knowledge_cutoff,
+        )
+        # Keep only half-open intervals [effective_from, effective_to) that actually overlap [start_date, end_date]
+        overlapping = [
+            c.instrument_id
+            for c in changes
+            if c.effective_from <= end_date
+            and (c.effective_to is None or c.effective_to > start_date)
+        ]
+        return tuple(sorted(set(overlapping)))

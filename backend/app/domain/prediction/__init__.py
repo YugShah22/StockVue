@@ -2,6 +2,13 @@ from app.domain.prediction.calculators.forward_return_calculator import ForwardR
 from app.domain.prediction.dataset import DatasetRow, FeatureMatrix
 from app.domain.prediction.inference_matrix import InferenceMatrix
 from app.domain.prediction.inference_row import InferenceRow
+from app.domain.prediction.panel_dataset import (
+    PanelFeatureMatrix,
+    PanelInferenceMatrix,
+    PanelInstrumentSummary,
+    PanelWalkForwardFold,
+    PanelWalkForwardResult,
+)
 from app.domain.prediction.split_config import SplitConfig
 from app.domain.prediction.split_result import SplitBoundary, SplitResult
 from app.domain.prediction.target_definition import TargetDefinition
@@ -17,6 +24,11 @@ __all__ = [
     "ForwardReturnCalculator",
     "InferenceMatrix",
     "InferenceRow",
+    "PanelFeatureMatrix",
+    "PanelInferenceMatrix",
+    "PanelInstrumentSummary",
+    "PanelWalkForwardFold",
+    "PanelWalkForwardResult",
     "SkippedFoldRecord",
     "SplitBoundary",
     "SplitConfig",
