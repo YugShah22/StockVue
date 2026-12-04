@@ -53,6 +53,7 @@ from app.services.prediction.predictive_validator import (
     PredictiveValidationService,
     TrailingReturnRegimeClassifier,
 )
+from app.services.prediction.research import PredictionResearchService
 
 
 def _create_equity(db_session: Session, symbol: str, isin: str) -> Instrument:
@@ -240,3 +241,34 @@ def test_postgres_m3_walk_forward_predictive_validation_pipeline(db_session: Ses
         assert report.regime_definition is not None
         assert len(report.regime_evaluations) >= 1
         assert dict(report.software_versions)["numpy"]
+
+    research = PredictionResearchService()
+    classifier = TrailingReturnRegimeClassifier("return_window_20")
+    comparison_report = research.run(panel, wf_cfg, regime_classifier=classifier)
+    ols = next(
+        item
+        for item in comparison_report.experiments
+        if item.model_config.model_type == "linear_regression"
+    )
+    assert (
+        ols.out_of_sample_predictions
+        == reports[ols.model_config.model_name].out_of_sample_predictions
+    )
+    for comparison in comparison_report.comparisons:
+        assert comparison.aggregate.coverage.common_predictions == len(
+            ols.out_of_sample_predictions
+        )
+        assert sum(regime.performance.paired_dates for regime in comparison.regimes) == (
+            comparison.aggregate.paired_dates
+        )
+        assert comparison.aggregate.reference_rank_ic is None
+    ablation = research.ablate(
+        panel,
+        wf_cfg,
+        LinearRegressionBaselineModel(),
+        exclude_groups={"trailing": ("return_window_20",)},
+        regime_classifier=classifier,
+    )
+    assert ablation.variants[0].versus_full.aggregate.coverage.common_predictions == len(
+        ols.out_of_sample_predictions
+    )

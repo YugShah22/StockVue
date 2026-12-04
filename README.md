@@ -118,6 +118,59 @@ mypy app/
 
 ---
 
+## Prediction research (M4)
+
+Use `PredictionResearchService.run(panel, walk_forward)` to evaluate zero-return,
+training-mean, OLS and ridge against a common M2 panel. Pass prespecified model
+instances to set parameters such as ridge alpha. The returned report retains
+the original M3 experiment reports, including fold boundaries, fitted
+preprocessing, feature/target definitions, universe and software versions.
+Execution order, computed metrics and seeded intervals are reproducible for the
+same inputs and software. M3 run IDs and timestamps identify individual runs.
+
+Paired metrics use the same instrument/date rows for both predictions and verify
+fold, realized return, realization date and regime metadata. Coverage is measured
+against the union of observation keys and includes absent or undefined predictions.
+MAE, RMSE and directional accuracy differences subtract reference from model.
+Negative error differences and positive accuracy, Rank IC, relative improvement
+and reference-relative R² favor the model on the matched sample only. Missing
+forecasts can change that sample across comparisons.
+Relative error improvement is `1 - error_model / error_reference`.
+Reference-relative out-of-sample R² is `1 - SSE_model / SSE_reference` on the
+paired sample, distinct from M3's actual-mean-centered regression R². Zero
+denominators yield undefined values. Rank IC differences average daily
+cross-sectional Spearman differences over dates where both values are defined.
+
+Temporal summaries report chronological fold boundaries, paired counts, medians
+and interquartile ranges. The fraction outperforming and best/worst folds use
+paired MAE. Per-fold summaries can share dates when evaluation windows overlap.
+Aggregate results use the configured M3 overlap policy. Supply M3's
+`TrailingReturnRegimeClassifier` to include causal regime comparisons. The
+configurable regime date floor is a descriptive reporting threshold.
+
+`PredictionResearchService.ablate` accepts named `subsets` and `exclude_groups`
+of exact panel column names. Variants project columns from the full panel's
+complete cases and reuse its regime labels, targets, universe, rows and fold
+schedule. This measures the effect of dropping predictors on those rows. It
+does not estimate whether a smaller feature set would recover rows discarded
+when the original panel was built. Prespecify variants or reserve a separate
+evaluation period before using results to choose a feature set.
+
+Uncertainty uses a seeded moving-block percentile bootstrap over chronological
+panel observation and realization dates within the evaluation span. Each
+sampled date keeps its entire paired cross-section. MAE and RMSE differences
+retain row weighting, while Rank IC differences weight eligible dates equally.
+The default block length covers at least the target horizon and the longest
+observed realization span on this date grid. Set the block length, draw count,
+seed and interval level through `DateBlockBootstrapConfig`. At least five
+block lengths of eligible dates are required for an interval. An interval is
+withheld if its metric has gaps on the evaluation grid or a weekday is missing
+between grid dates. Without an exchange calendar this conservative check also
+flags weekday holidays. Intervals are
+descriptive, conditional on the fitted forecasts and available dates. They
+assume dependence is reasonably local in time and do not account for model
+selection, refitting, structural breaks or dependence extending beyond blocks.
+
 ## Implementation Phases
 
 | Phase | Name | Status |
