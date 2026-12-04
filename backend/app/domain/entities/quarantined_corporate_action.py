@@ -52,4 +52,3 @@ class QuarantinedCorporateAction:
 
         if self.quarantined_at.tzinfo is None:
             raise ValueError("quarantined_at must be timezone-aware")
-

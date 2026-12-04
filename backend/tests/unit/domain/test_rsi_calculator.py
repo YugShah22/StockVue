@@ -39,8 +39,7 @@ class TestRSICalculator:
 
         # 14 bars (needs 15 for default window of 14) -> returns None
         bars_14 = [
-            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id)
-            for i in range(14)
+            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id) for i in range(14)
         ]
         ctx_14 = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -114,8 +113,7 @@ class TestRSICalculator:
 
         # Window 5 with 5 bars (needs 6)
         bars_5 = [
-            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id)
-            for i in range(5)
+            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id) for i in range(5)
         ]
         ctx_5 = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -294,8 +292,7 @@ class TestRSICalculator:
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
         bars = [
-            make_bar(base_time + timedelta(days=i), Decimal("150.00"), inst_id)
-            for i in range(15)
+            make_bar(base_time + timedelta(days=i), Decimal("150.00"), inst_id) for i in range(15)
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -401,14 +398,25 @@ class TestRSICalculator:
 
         # Various arbitrary prices
         prices = [
-            Decimal("100"), Decimal("105"), Decimal("102"), Decimal("98"),
-            Decimal("103"), Decimal("107"), Decimal("106"), Decimal("101"),
-            Decimal("104"), Decimal("108"), Decimal("110"), Decimal("109"),
-            Decimal("112"), Decimal("115"), Decimal("111"), Decimal("114"),
+            Decimal("100"),
+            Decimal("105"),
+            Decimal("102"),
+            Decimal("98"),
+            Decimal("103"),
+            Decimal("107"),
+            Decimal("106"),
+            Decimal("101"),
+            Decimal("104"),
+            Decimal("108"),
+            Decimal("110"),
+            Decimal("109"),
+            Decimal("112"),
+            Decimal("115"),
+            Decimal("111"),
+            Decimal("114"),
         ]
         bars = [
-            make_bar(base_time + timedelta(days=i), prices[i], inst_id)
-            for i in range(len(prices))
+            make_bar(base_time + timedelta(days=i), prices[i], inst_id) for i in range(len(prices))
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,

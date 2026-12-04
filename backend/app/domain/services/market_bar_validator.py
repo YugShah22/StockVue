@@ -7,7 +7,6 @@ from app.domain.entities.market_bar import MarketBar
 
 
 class MarketBarValidator:
-
     @staticmethod
     def validate_batch(
         bars: Sequence[MarketBar],

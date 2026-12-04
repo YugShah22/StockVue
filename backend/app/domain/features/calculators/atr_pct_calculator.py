@@ -41,4 +41,3 @@ class ATRPctCalculator(FeatureCalculator):
             return None
 
         return atr_value / latest_close
-

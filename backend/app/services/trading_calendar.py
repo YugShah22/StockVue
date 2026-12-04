@@ -26,9 +26,7 @@ class TradingCalendarService:
             return exchange_ref
 
         if self._exchange_repo is None:
-            raise ValueError(
-                "ExchangeRepository is required to resolve exchange by code"
-            )
+            raise ValueError("ExchangeRepository is required to resolve exchange by code")
 
         code = (
             exchange_ref
@@ -89,20 +87,14 @@ class TradingCalendarService:
     ) -> list[MarketHoliday]:
         """Return all market holidays in [start_date, end_date]."""
         if start_date > end_date:
-            raise ValueError(
-                f"start_date ({start_date}) cannot be after end_date ({end_date})"
-            )
+            raise ValueError(f"start_date ({start_date}) cannot be after end_date ({end_date})")
         exchange_id = self._resolve_exchange_id(exchange_ref)
 
         holidays: list[MarketHoliday] = []
         for year in range(start_date.year, end_date.year + 1):
-            holidays.extend(
-                self._holiday_repo.get_by_exchange(exchange_id, year=year)
-            )
+            holidays.extend(self._holiday_repo.get_by_exchange(exchange_id, year=year))
 
-        return [
-            h for h in holidays if start_date <= h.holiday_date <= end_date
-        ]
+        return [h for h in holidays if start_date <= h.holiday_date <= end_date]
 
     def get_trading_days(
         self,
@@ -116,9 +108,7 @@ class TradingCalendarService:
         Fetches holidays for the entire range to avoid N round-trips.
         """
         if start_date > end_date:
-            raise ValueError(
-                f"start_date ({start_date}) cannot be after end_date ({end_date})"
-            )
+            raise ValueError(f"start_date ({start_date}) cannot be after end_date ({end_date})")
 
         holidays = self.get_holidays(exchange_ref, start_date, end_date)
         holiday_by_date = {h.holiday_date: h for h in holidays}

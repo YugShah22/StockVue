@@ -24,9 +24,7 @@ def create_instrument_repository() -> MagicMock:
 
 def test_get_fundamentals_returns_records() -> None:
     instrument_id = uuid4()
-    provider = YFinanceFundamentalsProvider(
-        create_instrument_repository()
-    )
+    provider = YFinanceFundamentalsProvider(create_instrument_repository())
 
     income_statement = pd.DataFrame(
         {
@@ -60,8 +58,7 @@ def test_get_fundamentals_returns_records() -> None:
     revenue = next(
         record
         for record in records
-        if record.metric_name == "total revenue"
-        and record.period_end == date(2026, 3, 31)
+        if record.metric_name == "total revenue" and record.period_end == date(2026, 3, 31)
     )
 
     assert isinstance(revenue, FundamentalRecord)
@@ -71,9 +68,7 @@ def test_get_fundamentals_returns_records() -> None:
 
 def test_get_fundamentals_filters_period_range() -> None:
     instrument_id = uuid4()
-    provider = YFinanceFundamentalsProvider(
-        create_instrument_repository()
-    )
+    provider = YFinanceFundamentalsProvider(create_instrument_repository())
 
     income_statement = pd.DataFrame(
         {
@@ -105,9 +100,7 @@ def test_get_fundamentals_filters_period_range() -> None:
 
 def test_empty_income_statement_returns_empty_list() -> None:
     instrument_id = uuid4()
-    provider = YFinanceFundamentalsProvider(
-        create_instrument_repository()
-    )
+    provider = YFinanceFundamentalsProvider(create_instrument_repository())
 
     mock_ticker = MagicMock()
     mock_ticker.get_income_stmt.return_value = pd.DataFrame()
@@ -185,9 +178,7 @@ def test_bse_symbol_is_resolved() -> None:
 
 def test_provider_failure_is_wrapped() -> None:
     instrument_id = uuid4()
-    provider = YFinanceFundamentalsProvider(
-        create_instrument_repository()
-    )
+    provider = YFinanceFundamentalsProvider(create_instrument_repository())
 
     with patch(
         "app.infrastructure.providers.development.yfinance_fundamentals.yf.Ticker",

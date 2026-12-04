@@ -26,8 +26,7 @@ class FeatureDefinition:
             except ValueError:
                 allowed = [c.value for c in FeatureCategory]
                 raise ValueError(
-                    f"Invalid feature category: {self.category!r}. "
-                    f"Must be one of: {allowed}"
+                    f"Invalid feature category: {self.category!r}. Must be one of: {allowed}"
                 ) from None
         elif not isinstance(self.category, FeatureCategory):
             raise ValueError(f"Invalid feature category: {self.category!r}")

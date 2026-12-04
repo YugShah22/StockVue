@@ -24,9 +24,7 @@ class MarketDataService:
     def _resolve_instrument(self, instrument_id: UUID) -> Instrument:
         instrument = self._inst_repo.get_by_id(instrument_id)
         if instrument is None:
-            raise InstrumentNotFoundError(
-                f"Instrument not found: {instrument_id}"
-            )
+            raise InstrumentNotFoundError(f"Instrument not found: {instrument_id}")
         return instrument
 
     @staticmethod
@@ -36,9 +34,7 @@ class MarketDataService:
         if end.tzinfo is None:
             raise ValueError("end timestamp must be timezone-aware")
         if start > end:
-            raise ValueError(
-                f"start timestamp ({start}) cannot be after end timestamp ({end})"
-            )
+            raise ValueError(f"start timestamp ({start}) cannot be after end timestamp ({end})")
 
     def get_historical_bars(
         self,
@@ -80,9 +76,7 @@ class MarketDataService:
         )
         instrument = self._inst_repo.get_by_symbol(sym, code)
         if instrument is None:
-            raise InstrumentNotFoundError(
-                f"Instrument not found: {sym} on {code}"
-            )
+            raise InstrumentNotFoundError(f"Instrument not found: {sym} on {code}")
         return self.get_historical_bars(instrument.instrument_id, start, end)
 
     def get_latest_bar_by_symbol(
@@ -99,7 +93,5 @@ class MarketDataService:
         )
         instrument = self._inst_repo.get_by_symbol(sym, code)
         if instrument is None:
-            raise InstrumentNotFoundError(
-                f"Instrument not found: {sym} on {code}"
-            )
+            raise InstrumentNotFoundError(f"Instrument not found: {sym} on {code}")
         return self.get_latest_bar(instrument.instrument_id)

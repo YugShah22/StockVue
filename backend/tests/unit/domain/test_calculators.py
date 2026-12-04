@@ -335,8 +335,7 @@ class TestSMACalculator:
 
         # 20 bars all with close 150.00
         bars = [
-            make_bar(base_time + timedelta(days=i), Decimal("150.00"), inst_id)
-            for i in range(20)
+            make_bar(base_time + timedelta(days=i), Decimal("150.00"), inst_id) for i in range(20)
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -359,8 +358,7 @@ class TestSMACalculator:
 
         prices = [Decimal("10"), Decimal("20"), Decimal("30"), Decimal("40"), Decimal("50")]
         bars = [
-            make_bar(base_time + timedelta(days=i), prices[i], inst_id)
-            for i in range(len(prices))
+            make_bar(base_time + timedelta(days=i), prices[i], inst_id) for i in range(len(prices))
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -393,8 +391,7 @@ class TestSMACalculator:
 
         # 10 older bars with extreme price 1000
         older_bars = [
-            make_bar(base_time + timedelta(days=i), Decimal("1000.00"), inst_id)
-            for i in range(10)
+            make_bar(base_time + timedelta(days=i), Decimal("1000.00"), inst_id) for i in range(10)
         ]
         # 3 latest bars with price 10, 20, 30
         latest_bars = [
@@ -424,8 +421,7 @@ class TestSMACalculator:
 
         # 19 bars for default window 20
         bars_19 = [
-            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id)
-            for i in range(19)
+            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id) for i in range(19)
         ]
         ctx_19 = FeatureCalculationContext(
             instrument_id=inst_id,

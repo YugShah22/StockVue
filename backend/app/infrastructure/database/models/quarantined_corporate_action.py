@@ -72,4 +72,3 @@ class QuarantinedCorporateActionModel(Base):
             "execution_date",
         ),
     )
-

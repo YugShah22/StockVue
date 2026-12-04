@@ -20,9 +20,7 @@ class InstrumentHistory:
             raise ValueError("InstrumentHistory symbol cannot be empty")
 
         if self.effective_to is not None and self.effective_to < self.effective_from:
-            raise ValueError(
-                "effective_to cannot be earlier than effective_from"
-            )
+            raise ValueError("effective_to cannot be earlier than effective_from")
 
     @property
     def is_current(self) -> bool:

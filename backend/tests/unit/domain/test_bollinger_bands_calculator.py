@@ -132,7 +132,14 @@ class TestBollingerBandsCalculator:
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
         # 6 bars: first 2 are old bars [999, 999], trailing 4 are [10, 20, 10, 20]
-        closes = [Decimal("999"), Decimal("999"), Decimal("10"), Decimal("20"), Decimal("10"), Decimal("20")]
+        closes = [
+            Decimal("999"),
+            Decimal("999"),
+            Decimal("10"),
+            Decimal("20"),
+            Decimal("10"),
+            Decimal("20"),
+        ]
         bars = [
             make_bar(base_time + timedelta(days=i), closes[i], instrument_id=inst_id)
             for i in range(6)

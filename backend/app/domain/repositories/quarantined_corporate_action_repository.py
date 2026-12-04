@@ -24,4 +24,3 @@ class QuarantinedCorporateActionRepository(ABC):
     @abstractmethod
     def save(self, action: QuarantinedCorporateAction) -> None:
         raise NotImplementedError
-

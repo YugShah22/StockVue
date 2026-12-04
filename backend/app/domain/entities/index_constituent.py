@@ -132,7 +132,9 @@ class IndexConstituent:
                 "superseded_at and superseded_by_id must either both be None or both be set"
             )
         if self.superseded_by_id is not None and self.superseded_by_id == self.constituent_id:
-            raise ValueError("IndexConstituent cannot set superseded_by_id to its own constituent_id")
+            raise ValueError(
+                "IndexConstituent cannot set superseded_by_id to its own constituent_id"
+            )
 
     @property
     def is_open(self) -> bool:

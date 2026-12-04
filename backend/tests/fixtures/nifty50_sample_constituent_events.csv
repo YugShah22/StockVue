@@ -1,0 +1,5 @@
+index_code,symbol,action,effective_date,source,exchange_code,isin,recorded_at,source_reference,notes
+NIFTY_50,TESTA,add,2015-03-27,TEST_FIXTURE_ONLY,NSE,INE000000001,2020-01-01T00:00:00+00:00,fixture:row-1,Synthetic test fixture only - NOT authoritative NIFTY_50 history
+NIFTY_50,TESTA,remove,2020-03-19,TEST_FIXTURE_ONLY,NSE,INE000000001,2020-03-20T00:00:00+00:00,fixture:row-2,Synthetic test fixture only - removal event
+NIFTY_50,TESTA,add,2023-09-29,TEST_FIXTURE_ONLY,NSE,INE000000001,2023-09-30T00:00:00+00:00,fixture:row-3,Synthetic test fixture only - re-entry event
+NIFTY_50,TESTB,add,2020-03-19,TEST_FIXTURE_ONLY,NSE,INE000000002,2020-03-20T00:00:00+00:00,fixture:row-4,Synthetic test fixture only - replacement constituent

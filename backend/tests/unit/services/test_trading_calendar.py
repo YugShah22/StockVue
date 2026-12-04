@@ -182,9 +182,7 @@ class TestTradingCalendarService:
             )
         ]
 
-        trading_days = calendar_service.get_trading_days(
-            exchange.exchange_id, start, end
-        )
+        trading_days = calendar_service.get_trading_days(exchange.exchange_id, start, end)
         assert trading_days == [
             date(2026, 8, 10),
             date(2026, 8, 11),

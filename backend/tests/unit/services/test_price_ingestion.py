@@ -39,18 +39,10 @@ def create_bar(
     norm_close = Decimal(str(close)) if not isinstance(close, Decimal) else close
     norm_open = Decimal(str(open_price)) if open_price is not None else norm_close
     norm_high = (
-        Decimal(str(high))
-        if high is not None
-        else max(norm_open, norm_close) + Decimal("5.0")
+        Decimal(str(high)) if high is not None else max(norm_open, norm_close) + Decimal("5.0")
     )
-    norm_low = (
-        Decimal(str(low))
-        if low is not None
-        else min(norm_open, norm_close) - Decimal("5.0")
-    )
-    norm_volume = (
-        Decimal(str(volume)) if not isinstance(volume, Decimal) else volume
-    )
+    norm_low = Decimal(str(low)) if low is not None else min(norm_open, norm_close) - Decimal("5.0")
+    norm_volume = Decimal(str(volume)) if not isinstance(volume, Decimal) else volume
     return MarketBar(
         instrument_id=instrument_id,
         timestamp=timestamp,
@@ -317,9 +309,7 @@ def test_ingest_mixed_batch(
     assert result.updated_count == 1
     assert result.skipped_count == 1
 
-    market_bar_repository.upsert_bars.assert_called_once_with(
-        [incoming_bar_2, incoming_bar_3]
-    )
+    market_bar_repository.upsert_bars.assert_called_once_with([incoming_bar_2, incoming_bar_3])
 
 
 def test_provider_error_propagates(

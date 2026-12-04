@@ -76,14 +76,10 @@ class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
         )
 
         if start_period is not None:
-            statement = statement.where(
-                FundamentalRecordModel.period_end >= start_period
-            )
+            statement = statement.where(FundamentalRecordModel.period_end >= start_period)
 
         if end_period is not None:
-            statement = statement.where(
-                FundamentalRecordModel.period_end <= end_period
-            )
+            statement = statement.where(FundamentalRecordModel.period_end <= end_period)
 
         if metric_name is not None:
             statement = statement.where(

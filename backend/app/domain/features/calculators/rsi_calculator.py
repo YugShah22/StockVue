@@ -87,13 +87,9 @@ class RSICalculator(FeatureCalculator):
 
         window = definition.parameters["window"]
         if isinstance(window, bool) or not isinstance(window, int):
-            raise TypeError(
-                f"Parameter 'window' must be an integer, got {type(window).__name__}"
-            )
+            raise TypeError(f"Parameter 'window' must be an integer, got {type(window).__name__}")
 
         if window <= 0:
-            raise ValueError(
-                f"Parameter 'window' must be a positive integer, got {window}"
-            )
+            raise ValueError(f"Parameter 'window' must be a positive integer, got {window}")
 
         return window

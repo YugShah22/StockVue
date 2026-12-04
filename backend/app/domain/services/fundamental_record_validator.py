@@ -43,10 +43,7 @@ class FundamentalRecordValidator:
                 )
 
             # available_at must not be naive
-            if (
-                record.available_at is not None
-                and record.available_at.tzinfo is None
-            ):
+            if record.available_at is not None and record.available_at.tzinfo is None:
                 raise DataQualityError(
                     f"Record at index {idx} (metric={record.metric_name}, "
                     f"period_end={record.period_end}) has a timezone-naive "
@@ -54,10 +51,7 @@ class FundamentalRecordValidator:
                 )
 
             # published_at must not be naive
-            if (
-                record.published_at is not None
-                and record.published_at.tzinfo is None
-            ):
+            if record.published_at is not None and record.published_at.tzinfo is None:
                 raise DataQualityError(
                     f"Record at index {idx} (metric={record.metric_name}, "
                     f"period_end={record.period_end}) has a timezone-naive "

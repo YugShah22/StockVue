@@ -11,5 +11,4 @@ class FundamentalsProvider(Protocol):
         instrument_id: UUID,
         start_period: date,
         end_period: date,
-    ) -> list[FundamentalRecord]:
-        ...
+    ) -> list[FundamentalRecord]: ...

@@ -64,7 +64,7 @@ def test_ingest_new_records() -> None:
     record = create_record(instrument_id)
 
     context.fundamentals_provider.get_fundamentals.return_value = [record]
-    context.fundamental_record_repository.get_by_instrument_and_period.return_value = [] #type: ignore[assignment]
+    context.fundamental_record_repository.get_by_instrument_and_period.return_value = []  # type: ignore[assignment]
 
     result = context.service.ingest(
         instrument_id=instrument_id,
@@ -91,9 +91,7 @@ def test_ingest_skips_unchanged_record() -> None:
     )
 
     context.fundamentals_provider.get_fundamentals.return_value = [incoming]
-    context.fundamental_record_repository.get_by_instrument_and_period.return_value = [
-        existing
-    ]
+    context.fundamental_record_repository.get_by_instrument_and_period.return_value = [existing]
 
     result = context.service.ingest(
         instrument_id=instrument_id,
@@ -123,9 +121,7 @@ def test_ingest_updates_changed_record() -> None:
     )
 
     context.fundamentals_provider.get_fundamentals.return_value = [incoming]
-    context.fundamental_record_repository.get_by_instrument_and_period.return_value = [
-        existing
-    ]
+    context.fundamental_record_repository.get_by_instrument_and_period.return_value = [existing]
 
     result = context.service.ingest(
         instrument_id=instrument_id,
@@ -138,9 +134,7 @@ def test_ingest_updates_changed_record() -> None:
     assert result.updated_count == 1
     assert result.skipped_count == 0
 
-    context.fundamental_record_repository.save.assert_called_once_with(
-        incoming
-    )
+    context.fundamental_record_repository.save.assert_called_once_with(incoming)
 
     assert incoming.fundamental_record_id == existing.fundamental_record_id
 
@@ -180,7 +174,7 @@ def test_ingest_handles_multiple_records() -> None:
         revenue,
         income,
     ]
-    context.fundamental_record_repository.get_by_instrument_and_period.return_value = [] #type: ignore[assignment]
+    context.fundamental_record_repository.get_by_instrument_and_period.return_value = []  # type: ignore[assignment]
 
     result = context.service.ingest(
         instrument_id=instrument_id,

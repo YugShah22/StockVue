@@ -148,9 +148,7 @@ class TestMarketBarValidatorDuplicateTimestamps:
         end = datetime(2026, 9, 5, tzinfo=UTC)
 
         with pytest.raises(DataQualityError, match="Duplicate timestamp"):
-            MarketBarValidator.validate_batch(
-                [bar1, bar2], instrument_id, start, end
-            )
+            MarketBarValidator.validate_batch([bar1, bar2], instrument_id, start, end)
 
 
 class TestMarketBarValidatorNonMonotonicOrder:
@@ -164,9 +162,7 @@ class TestMarketBarValidatorNonMonotonicOrder:
         end = datetime(2026, 9, 5, tzinfo=UTC)
 
         with pytest.raises(DataQualityError, match="ascending order"):
-            MarketBarValidator.validate_batch(
-                [bar1, bar2], instrument_id, start, end
-            )
+            MarketBarValidator.validate_batch([bar1, bar2], instrument_id, start, end)
 
     def test_monotonic_order_is_valid(self) -> None:
         instrument_id = uuid4()
@@ -217,9 +213,7 @@ class TestFundamentalRecordValidatorWrongInstrument:
 class TestFundamentalRecordValidatorOutOfRange:
     def test_period_before_start_raises(self) -> None:
         instrument_id = uuid4()
-        record = make_record(
-            instrument_id=instrument_id, period_end=date(2025, 12, 31)
-        )
+        record = make_record(instrument_id=instrument_id, period_end=date(2025, 12, 31))
 
         with pytest.raises(DataQualityError, match="outside requested window"):
             FundamentalRecordValidator.validate_batch(
@@ -231,9 +225,7 @@ class TestFundamentalRecordValidatorOutOfRange:
 
     def test_period_after_end_raises(self) -> None:
         instrument_id = uuid4()
-        record = make_record(
-            instrument_id=instrument_id, period_end=date(2027, 1, 1)
-        )
+        record = make_record(instrument_id=instrument_id, period_end=date(2027, 1, 1))
 
         with pytest.raises(DataQualityError, match="outside requested window"):
             FundamentalRecordValidator.validate_batch(
@@ -245,9 +237,7 @@ class TestFundamentalRecordValidatorOutOfRange:
 
     def test_period_at_boundary_is_valid(self) -> None:
         instrument_id = uuid4()
-        record = make_record(
-            instrument_id=instrument_id, period_end=date(2026, 1, 1)
-        )
+        record = make_record(instrument_id=instrument_id, period_end=date(2026, 1, 1))
         FundamentalRecordValidator.validate_batch(
             [record],
             instrument_id,

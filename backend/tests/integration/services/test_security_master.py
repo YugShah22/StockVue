@@ -39,6 +39,7 @@ def test_security_master_onboarding_and_resolution(
         timezone=ZoneInfo("Asia/Kolkata"),
     )
     from uuid import uuid4
+
     exchange.exchange_id = uuid4()
     exch_repo.save(exchange)
 
@@ -79,9 +80,7 @@ def test_security_master_onboarding_and_resolution(
     assert by_sym.instrument_id == instrument.instrument_id
 
     # 5. Point-in-time ticker resolution
-    sym_as_of = service.resolve_symbol_as_of(
-        instrument.instrument_id, date(2020, 1, 1)
-    )
+    sym_as_of = service.resolve_symbol_as_of(instrument.instrument_id, date(2020, 1, 1))
     assert sym_as_of == "WIPRO"
 
     # 6. Record symbol change
@@ -94,16 +93,10 @@ def test_security_master_onboarding_and_resolution(
     assert new_hist.symbol == "WIPRO_NEW"
 
     # Before change date: resolve as original symbol
-    assert (
-        service.resolve_symbol_as_of(instrument.instrument_id, date(2026, 5, 1))
-        == "WIPRO"
-    )
+    assert service.resolve_symbol_as_of(instrument.instrument_id, date(2026, 5, 1)) == "WIPRO"
 
     # On or after change date: resolve as new symbol
-    assert (
-        service.resolve_symbol_as_of(instrument.instrument_id, date(2026, 6, 1))
-        == "WIPRO_NEW"
-    )
+    assert service.resolve_symbol_as_of(instrument.instrument_id, date(2026, 6, 1)) == "WIPRO_NEW"
 
     # 7. Status transitions
     service.deactivate_instrument(instrument.instrument_id)

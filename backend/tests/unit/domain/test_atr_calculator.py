@@ -276,9 +276,27 @@ class TestATRCalculator:
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
         bars = [
-            make_bar(base_time, close=Decimal("100.00"), high=Decimal("102.00"), low=Decimal("98.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=1), close=Decimal("104.00"), high=Decimal("106.00"), low=Decimal("100.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=2), close=Decimal("98.00"), high=Decimal("103.00"), low=Decimal("96.00"), instrument_id=inst_id),
+            make_bar(
+                base_time,
+                close=Decimal("100.00"),
+                high=Decimal("102.00"),
+                low=Decimal("98.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=1),
+                close=Decimal("104.00"),
+                high=Decimal("106.00"),
+                low=Decimal("100.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=2),
+                close=Decimal("98.00"),
+                high=Decimal("103.00"),
+                low=Decimal("96.00"),
+                instrument_id=inst_id,
+            ),
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -303,10 +321,34 @@ class TestATRCalculator:
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
         bars = [
-            make_bar(base_time, close=Decimal("100.00"), high=Decimal("102.00"), low=Decimal("98.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=1), close=Decimal("104.00"), high=Decimal("106.00"), low=Decimal("100.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=2), close=Decimal("98.00"), high=Decimal("103.00"), low=Decimal("96.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=3), close=Decimal("105.00"), high=Decimal("108.00"), low=Decimal("102.00"), instrument_id=inst_id),
+            make_bar(
+                base_time,
+                close=Decimal("100.00"),
+                high=Decimal("102.00"),
+                low=Decimal("98.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=1),
+                close=Decimal("104.00"),
+                high=Decimal("106.00"),
+                low=Decimal("100.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=2),
+                close=Decimal("98.00"),
+                high=Decimal("103.00"),
+                low=Decimal("96.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=3),
+                close=Decimal("105.00"),
+                high=Decimal("108.00"),
+                low=Decimal("102.00"),
+                instrument_id=inst_id,
+            ),
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -330,10 +372,34 @@ class TestATRCalculator:
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
         bars_4 = [
-            make_bar(base_time, close=Decimal("100.00"), high=Decimal("102.00"), low=Decimal("98.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=1), close=Decimal("104.00"), high=Decimal("106.00"), low=Decimal("100.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=2), close=Decimal("98.00"), high=Decimal("103.00"), low=Decimal("96.00"), instrument_id=inst_id),
-            make_bar(base_time + timedelta(days=3), close=Decimal("105.00"), high=Decimal("108.00"), low=Decimal("102.00"), instrument_id=inst_id),
+            make_bar(
+                base_time,
+                close=Decimal("100.00"),
+                high=Decimal("102.00"),
+                low=Decimal("98.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=1),
+                close=Decimal("104.00"),
+                high=Decimal("106.00"),
+                low=Decimal("100.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=2),
+                close=Decimal("98.00"),
+                high=Decimal("103.00"),
+                low=Decimal("96.00"),
+                instrument_id=inst_id,
+            ),
+            make_bar(
+                base_time + timedelta(days=3),
+                close=Decimal("105.00"),
+                high=Decimal("108.00"),
+                low=Decimal("102.00"),
+                instrument_id=inst_id,
+            ),
         ]
         bar_5 = make_bar(
             base_time + timedelta(days=4),
@@ -473,10 +539,34 @@ class TestATRCalculator:
         inst_id = uuid4()
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
-        b0 = make_bar(base_time, close=Decimal("100.00"), high=Decimal("102.00"), low=Decimal("98.00"), instrument_id=inst_id)
-        b1 = make_bar(base_time + timedelta(days=1), close=Decimal("104.00"), high=Decimal("106.00"), low=Decimal("100.00"), instrument_id=inst_id)
-        b2 = make_bar(base_time + timedelta(days=2), close=Decimal("98.00"), high=Decimal("103.00"), low=Decimal("96.00"), instrument_id=inst_id)
-        b3 = make_bar(base_time + timedelta(days=3), close=Decimal("105.00"), high=Decimal("108.00"), low=Decimal("102.00"), instrument_id=inst_id)
+        b0 = make_bar(
+            base_time,
+            close=Decimal("100.00"),
+            high=Decimal("102.00"),
+            low=Decimal("98.00"),
+            instrument_id=inst_id,
+        )
+        b1 = make_bar(
+            base_time + timedelta(days=1),
+            close=Decimal("104.00"),
+            high=Decimal("106.00"),
+            low=Decimal("100.00"),
+            instrument_id=inst_id,
+        )
+        b2 = make_bar(
+            base_time + timedelta(days=2),
+            close=Decimal("98.00"),
+            high=Decimal("103.00"),
+            low=Decimal("96.00"),
+            instrument_id=inst_id,
+        )
+        b3 = make_bar(
+            base_time + timedelta(days=3),
+            close=Decimal("105.00"),
+            high=Decimal("108.00"),
+            low=Decimal("102.00"),
+            instrument_id=inst_id,
+        )
 
         definition = FeatureDefinition(
             name="atr",
@@ -505,9 +595,27 @@ class TestATRCalculator:
         inst_id = uuid4()
         base_time = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
 
-        b0 = make_bar(base_time, close=Decimal("100.00"), high=Decimal("102.00"), low=Decimal("98.00"), instrument_id=inst_id)
-        b1 = make_bar(base_time + timedelta(days=1), close=Decimal("104.00"), high=Decimal("106.00"), low=Decimal("100.00"), instrument_id=inst_id)
-        b2 = make_bar(base_time + timedelta(days=2), close=Decimal("98.00"), high=Decimal("103.00"), low=Decimal("96.00"), instrument_id=inst_id)
+        b0 = make_bar(
+            base_time,
+            close=Decimal("100.00"),
+            high=Decimal("102.00"),
+            low=Decimal("98.00"),
+            instrument_id=inst_id,
+        )
+        b1 = make_bar(
+            base_time + timedelta(days=1),
+            close=Decimal("104.00"),
+            high=Decimal("106.00"),
+            low=Decimal("100.00"),
+            instrument_id=inst_id,
+        )
+        b2 = make_bar(
+            base_time + timedelta(days=2),
+            close=Decimal("98.00"),
+            high=Decimal("103.00"),
+            low=Decimal("96.00"),
+            instrument_id=inst_id,
+        )
 
         original_tuple = (b2, b0, b1)
         context = FeatureCalculationContext(

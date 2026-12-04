@@ -60,6 +60,7 @@ models/artifacts/
 # Data (never commit raw or processed financial data)
 data/
 *.csv
+!backend/tests/fixtures/nifty50_sample_constituent_events.csv
 *.parquet
 *.feather
 

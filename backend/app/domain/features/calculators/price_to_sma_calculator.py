@@ -38,4 +38,3 @@ class PriceToSMARatioCalculator(FeatureCalculator):
         sorted_bars = sorted(context.market_bars, key=lambda b: b.timestamp)
         latest_close = sorted_bars[-1].close
         return (latest_close / sma_value) - Decimal(1)
-

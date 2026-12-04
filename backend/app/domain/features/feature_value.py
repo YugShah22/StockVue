@@ -33,6 +33,4 @@ class FeatureValue:
             )
 
         if not isinstance(self.value, Decimal):
-            raise TypeError(
-                f"value must be a Decimal instance, got {type(self.value).__name__}"
-            )
+            raise TypeError(f"value must be a Decimal instance, got {type(self.value).__name__}")

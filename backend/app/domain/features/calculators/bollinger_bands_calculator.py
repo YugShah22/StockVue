@@ -73,14 +73,10 @@ class BollingerBandsCalculator(FeatureCalculator):
 
         window = definition.parameters["window"]
         if isinstance(window, bool) or not isinstance(window, int):
-            raise TypeError(
-                f"Parameter 'window' must be an integer, got {type(window).__name__}"
-            )
+            raise TypeError(f"Parameter 'window' must be an integer, got {type(window).__name__}")
 
         if window <= 0:
-            raise ValueError(
-                f"Parameter 'window' must be a positive integer, got {window}"
-            )
+            raise ValueError(f"Parameter 'window' must be a positive integer, got {window}")
 
         return window
 
@@ -90,31 +86,21 @@ class BollingerBandsCalculator(FeatureCalculator):
 
         k = definition.parameters["k"]
         if isinstance(k, bool):
-            raise TypeError(
-                f"Parameter 'k' must be an integer or Decimal, got {type(k).__name__}"
-            )
+            raise TypeError(f"Parameter 'k' must be an integer or Decimal, got {type(k).__name__}")
 
         if isinstance(k, int):
             if k <= 0:
-                raise ValueError(
-                    f"Parameter 'k' must be positive, got {k}"
-                )
+                raise ValueError(f"Parameter 'k' must be positive, got {k}")
             return Decimal(k)
 
         if isinstance(k, Decimal):
             if not k.is_finite():
-                raise ValueError(
-                    f"Parameter 'k' must be a finite Decimal, got {k}"
-                )
+                raise ValueError(f"Parameter 'k' must be a finite Decimal, got {k}")
             if k <= Decimal(0):
-                raise ValueError(
-                    f"Parameter 'k' must be positive, got {k}"
-                )
+                raise ValueError(f"Parameter 'k' must be positive, got {k}")
             return k
 
-        raise TypeError(
-            f"Parameter 'k' must be an integer or Decimal, got {type(k).__name__}"
-        )
+        raise TypeError(f"Parameter 'k' must be an integer or Decimal, got {type(k).__name__}")
 
     def _extract_band(self, definition: FeatureDefinition) -> str:
         if "band" not in definition.parameters:
@@ -122,9 +108,7 @@ class BollingerBandsCalculator(FeatureCalculator):
 
         band = definition.parameters["band"]
         if not isinstance(band, str):
-            raise TypeError(
-                f"Parameter 'band' must be a string, got {type(band).__name__}"
-            )
+            raise TypeError(f"Parameter 'band' must be a string, got {type(band).__name__}")
 
         if band not in self.VALID_BANDS:
             raise ValueError(

@@ -43,9 +43,7 @@ class SecurityMasterService:
         """Resolve instrument by ID or raise InstrumentNotFoundError."""
         instrument = self._instrument_repo.get_by_id(instrument_id)
         if instrument is None:
-            raise InstrumentNotFoundError(
-                f"Instrument not found: {instrument_id}"
-            )
+            raise InstrumentNotFoundError(f"Instrument not found: {instrument_id}")
         return instrument
 
     def get_by_id(self, instrument_id: UUID) -> Instrument | None:
@@ -118,17 +116,13 @@ class SecurityMasterService:
         instrument = self.resolve_instrument(instrument_id)
         exchange = self._exchange_repo.get_by_code(instrument.exchange_code)
         if exchange is None:
-            raise DataNotFoundError(
-                f"Exchange not found: {instrument.exchange_code}"
-            )
+            raise DataNotFoundError(f"Exchange not found: {instrument.exchange_code}")
 
         new_sym_str = str(new_symbol).strip().upper()
 
         if self._history_repo is not None:
             # Close existing active history record if present
-            active = self._history_repo.get_active_at(
-                instrument_id, effective_from
-            )
+            active = self._history_repo.get_active_at(instrument_id, effective_from)
             if active is not None and active.effective_to is None:
                 active.effective_to = effective_from - timedelta(days=1)
                 self._history_repo.save(active)

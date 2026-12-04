@@ -43,7 +43,7 @@ class PostgresExchangeRepository(ExchangeRepository):
             code=ExchangeCode(model.code),
             name=model.name,
             country=model.country,
-            timezone=ZoneInfo(model.timezone)
+            timezone=ZoneInfo(model.timezone),
         )
 
     def save(self, exchange: Exchange) -> None:

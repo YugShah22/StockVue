@@ -133,9 +133,7 @@ def test_fundamentals_ingestion_persists_records(
 
     assert len(stored_records) == 2
 
-    stored_by_metric = {
-        record.metric_name: record for record in stored_records
-    }
+    stored_by_metric = {record.metric_name: record for record in stored_records}
 
     assert stored_by_metric["revenue"].value == Decimal("1000000")
     assert stored_by_metric["net income"].value == Decimal("200000")

@@ -162,7 +162,9 @@ class TestFeatureEngineIntegration:
         assert val_atr.value == Decimal("4")
 
         # Verify Bollinger Bands calculation results (middle, upper, lower)
-        expected_variance = Decimal("40") / Decimal("5")  # sum of squared deviations from mean 134 is 40
+        expected_variance = Decimal("40") / Decimal(
+            "5"
+        )  # sum of squared deviations from mean 134 is 40
         expected_std_dev = expected_variance.sqrt()
 
         assert isinstance(val_bb_mid, FeatureValue)
@@ -193,8 +195,7 @@ class TestFeatureEngineIntegration:
 
         # 25 bars with constant price 100
         bars = [
-            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id)
-            for i in range(25)
+            make_bar(base_time + timedelta(days=i), Decimal("100.00"), inst_id) for i in range(25)
         ]
         context = FeatureCalculationContext(
             instrument_id=inst_id,
@@ -204,22 +205,40 @@ class TestFeatureEngineIntegration:
 
         # Multiple parameterized definitions
         ret_1 = FeatureDefinition(
-            name="return", category=FeatureCategory.TECHNICAL, description="1d", parameters={"window": 1}
+            name="return",
+            category=FeatureCategory.TECHNICAL,
+            description="1d",
+            parameters={"window": 1},
         )
         ret_5 = FeatureDefinition(
-            name="return", category=FeatureCategory.TECHNICAL, description="5d", parameters={"window": 5}
+            name="return",
+            category=FeatureCategory.TECHNICAL,
+            description="5d",
+            parameters={"window": 5},
         )
         sma_5 = FeatureDefinition(
-            name="sma", category=FeatureCategory.TECHNICAL, description="5d", parameters={"window": 5}
+            name="sma",
+            category=FeatureCategory.TECHNICAL,
+            description="5d",
+            parameters={"window": 5},
         )
         sma_20 = FeatureDefinition(
-            name="sma", category=FeatureCategory.TECHNICAL, description="20d", parameters={"window": 20}
+            name="sma",
+            category=FeatureCategory.TECHNICAL,
+            description="20d",
+            parameters={"window": 20},
         )
         rsi_14 = FeatureDefinition(
-            name="rsi", category=FeatureCategory.TECHNICAL, description="14d", parameters={"window": 14}
+            name="rsi",
+            category=FeatureCategory.TECHNICAL,
+            description="14d",
+            parameters={"window": 14},
         )
         atr_14 = FeatureDefinition(
-            name="atr", category=FeatureCategory.TECHNICAL, description="14d", parameters={"window": 14}
+            name="atr",
+            category=FeatureCategory.TECHNICAL,
+            description="14d",
+            parameters={"window": 14},
         )
         bb_20_mid = FeatureDefinition(
             name="bollinger_bands",
@@ -303,31 +322,46 @@ class TestFeatureEngineIntegration:
 
         # 5-period return needs 6 bars -> returns None
         def_ret_5 = FeatureDefinition(
-            name="return", category=FeatureCategory.TECHNICAL, description="5d", parameters={"window": 5}
+            name="return",
+            category=FeatureCategory.TECHNICAL,
+            description="5d",
+            parameters={"window": 5},
         )
         assert engine.calculate(def_ret_5, context) is None
 
         # 20-period SMA needs 20 bars -> returns None
         def_sma_20 = FeatureDefinition(
-            name="sma", category=FeatureCategory.TECHNICAL, description="20d", parameters={"window": 20}
+            name="sma",
+            category=FeatureCategory.TECHNICAL,
+            description="20d",
+            parameters={"window": 20},
         )
         assert engine.calculate(def_sma_20, context) is None
 
         # 14-period RSI needs 15 bars -> returns None
         def_rsi_14 = FeatureDefinition(
-            name="rsi", category=FeatureCategory.TECHNICAL, description="14d", parameters={"window": 14}
+            name="rsi",
+            category=FeatureCategory.TECHNICAL,
+            description="14d",
+            parameters={"window": 14},
         )
         assert engine.calculate(def_rsi_14, context) is None
 
         # 14-period ATR needs 15 bars -> returns None
         def_atr_14 = FeatureDefinition(
-            name="atr", category=FeatureCategory.TECHNICAL, description="14d", parameters={"window": 14}
+            name="atr",
+            category=FeatureCategory.TECHNICAL,
+            description="14d",
+            parameters={"window": 14},
         )
         assert engine.calculate(def_atr_14, context) is None
 
         # 20-period Bollinger Bands needs 20 bars -> returns None
         def_bb_20 = FeatureDefinition(
-            name="bollinger_bands", category=FeatureCategory.TECHNICAL, description="20d", parameters={"window": 20}
+            name="bollinger_bands",
+            category=FeatureCategory.TECHNICAL,
+            description="20d",
+            parameters={"window": 20},
         )
         assert engine.calculate(def_bb_20, context) is None
 
@@ -336,7 +370,10 @@ class TestFeatureEngineIntegration:
         engine = FeatureEngine(registry)
 
         def_unknown = FeatureDefinition(
-            name="macd", category=FeatureCategory.TECHNICAL, description="MACD", parameters={"fast": 12}
+            name="macd",
+            category=FeatureCategory.TECHNICAL,
+            description="MACD",
+            parameters={"fast": 12},
         )
         context = FeatureCalculationContext(
             instrument_id=uuid4(),

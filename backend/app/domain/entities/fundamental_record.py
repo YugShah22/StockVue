@@ -44,6 +44,4 @@ class FundamentalRecord:
             and self.available_at is not None
             and self.available_at < self.published_at
         ):
-            raise ValueError(
-                "Available timestamp cannot be earlier than published timestamp"
-            )
+            raise ValueError("Available timestamp cannot be earlier than published timestamp")

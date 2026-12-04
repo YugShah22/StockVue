@@ -158,7 +158,12 @@ class TestFeatureDefinition:
         )
 
         assert return_5d.name == return_20d.name == return_60d.name == "return"
-        assert return_5d.category == return_20d.category == return_60d.category == FeatureCategory.TECHNICAL
+        assert (
+            return_5d.category
+            == return_20d.category
+            == return_60d.category
+            == FeatureCategory.TECHNICAL
+        )
         assert return_5d.parameters["window"] == 5
         assert return_20d.parameters["window"] == 20
         assert return_60d.parameters["window"] == 60

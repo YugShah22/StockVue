@@ -8,7 +8,6 @@ from app.domain.entities.market_bar import MarketBar
 
 @dataclass(frozen=True)
 class MarketQuote:
-
     instrument_id: UUID
     timestamp: datetime
     price: float
@@ -18,25 +17,21 @@ class MarketQuote:
 
 
 class MarketDataProvider(Protocol):
-
     def get_bars(
         self,
         instrument_id: UUID,
         start: datetime,
         end: datetime,
         interval: str,
-    ) -> list[MarketBar]:
-        ...
+    ) -> list[MarketBar]: ...
 
     def get_latest_bar(
         self,
         instrument_id: UUID,
         interval: str,
-    ) -> MarketBar:
-        ...
+    ) -> MarketBar: ...
 
     def get_quote(
         self,
         instrument_id: UUID,
-    ) -> MarketQuote:
-        ...
+    ) -> MarketQuote: ...

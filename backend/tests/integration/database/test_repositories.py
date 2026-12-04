@@ -254,7 +254,6 @@ def setup_persisted_instrument(
     )
     target_exchange = setup_persisted_exchange(db_session, code=exchange_code)
 
-
     instrument = Instrument(
         instrument_id=uuid4(),
         company_id=company.company_id,
@@ -289,7 +288,6 @@ def create_market_bar(
         close=close,
         volume=volume,
     )
-
 
 
 def test_market_bar_repository_get_bars_chronological_order(
@@ -1159,12 +1157,22 @@ def test_fundamental_record_point_in_time_filtering(
     assert results_filtered[0].fundamental_record_id == r2.fundamental_record_id
 
     # 7. get_by_instrument_and_period with as_of
-    assert len(repository.get_by_instrument_and_period(
-        instrument.instrument_id, date(2026, 3, 31), as_of=as_of_before_r1
-    )) == 0
-    assert len(repository.get_by_instrument_and_period(
-        instrument.instrument_id, date(2026, 3, 31), as_of=as_of_at_r1
-    )) == 1
+    assert (
+        len(
+            repository.get_by_instrument_and_period(
+                instrument.instrument_id, date(2026, 3, 31), as_of=as_of_before_r1
+            )
+        )
+        == 0
+    )
+    assert (
+        len(
+            repository.get_by_instrument_and_period(
+                instrument.instrument_id, date(2026, 3, 31), as_of=as_of_at_r1
+            )
+        )
+        == 1
+    )
 
     # 8. Normal query without as_of preserves existing behavior
     normal_results = repository.get_by_instrument_and_period(
@@ -1176,6 +1184,7 @@ def test_fundamental_record_point_in_time_filtering(
     # 9. Naive as_of timestamp raises ValueError
     naive_as_of = datetime(2026, 4, 15)
     import pytest
+
     with pytest.raises(ValueError, match="timezone-aware"):
         repository.get_as_of(instrument.instrument_id, as_of=naive_as_of)
     with pytest.raises(ValueError, match="timezone-aware"):
@@ -1347,7 +1356,3 @@ def test_corporate_action_update(
     assert retrieved is not None
     assert retrieved.value == Decimal("10.000000")
     assert retrieved.description == "Final Dividend"
-
-
-
-

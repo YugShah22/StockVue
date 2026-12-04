@@ -89,4 +89,3 @@ def test_market_bar_rejects_close_outside_range() -> None:
             close=Decimal("120.0"),
             volume=Decimal("100000.0"),
         )
-

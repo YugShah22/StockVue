@@ -94,4 +94,3 @@ class PostgresQuarantinedCorporateActionRepository(QuarantinedCorporateActionRep
             provider=model.provider,
             quarantined_at=model.quarantined_at,
         )
-

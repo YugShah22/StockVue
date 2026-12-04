@@ -133,6 +133,7 @@ def test_get_latest_bar_returns_latest_observation(mock_ticker: MagicMock) -> No
     assert bar.close == Decimal("110.0")
     assert bar.volume == Decimal("1200.0")
 
+
 @patch("app.infrastructure.providers.development.yfinance_market_data.yf.Ticker")
 def test_get_latest_bar_raises_when_no_data(mock_ticker: MagicMock) -> None:
     provider, _, instrument_id = create_provider()
@@ -180,9 +181,7 @@ def test_get_bars_translates_provider_failure(
 ) -> None:
     provider, _, instrument_id = create_provider()
 
-    mock_ticker.return_value.history.side_effect = Exception(
-        "Yahoo request failed"
-    )
+    mock_ticker.return_value.history.side_effect = Exception("Yahoo request failed")
 
     with pytest.raises(DataProviderError):
         provider.get_bars(
@@ -211,9 +210,7 @@ def test_get_bars_translates_rate_limit_error(
 ) -> None:
     provider, _, instrument_id = create_provider()
 
-    mock_ticker.return_value.history.side_effect = Exception(
-        "429 rate limit exceeded"
-    )
+    mock_ticker.return_value.history.side_effect = Exception("429 rate limit exceeded")
 
     with pytest.raises(ProviderRateLimitError):
         provider.get_bars(
@@ -230,9 +227,7 @@ def test_generic_rate_message_does_not_trigger_rate_limit_error(
 ) -> None:
     provider, _, instrument_id = create_provider()
 
-    mock_ticker.return_value.history.side_effect = Exception(
-        "failed to parse exchange rate"
-    )
+    mock_ticker.return_value.history.side_effect = Exception("failed to parse exchange rate")
 
     with pytest.raises(DataProviderError) as exc_info:
         provider.get_bars(
@@ -251,9 +246,7 @@ def test_too_many_requests_triggers_rate_limit_error(
 ) -> None:
     provider, _, instrument_id = create_provider()
 
-    mock_ticker.return_value.history.side_effect = Exception(
-        "Client error: Too Many Requests"
-    )
+    mock_ticker.return_value.history.side_effect = Exception("Client error: Too Many Requests")
 
     with pytest.raises(ProviderRateLimitError):
         provider.get_bars(
