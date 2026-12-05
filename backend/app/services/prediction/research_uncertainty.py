@@ -51,6 +51,10 @@ def paired_uncertainty(
         previous < current and np.busday_count(previous + timedelta(days=1), current) == 0
         for previous, current in pairwise(calendar)
     )
+    if config.sessions is not None and calendar:
+        continuous = calendar == tuple(
+            day for day in config.sessions.scheduled if calendar[0] <= day <= calendar[-1]
+        )
     errors_ready = error_dates >= min_dates
     ranks_ready = rank_dates >= min_dates
     if errors_ready and (not continuous or not np.all(daily[:, 3] > 0)):

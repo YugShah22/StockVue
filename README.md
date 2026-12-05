@@ -191,7 +191,7 @@ start of the next day in India after the dated announcement, a conservative
 cutoff derived from date-only documents. The CSV retains the historical LTIM
 symbol. The import resolves it to LTM under the same ISIN using
 [NSE/CML/72948](https://nsearchives.nseindia.com/content/circulars/CML72948.pdf).
-The pilot security master accepts only these two verified identities.
+The default pilot selects these two identities. M5.2 also supports UPL and SHREECEM.
 
 The LTM series includes predecessor Larsen & Toubro Infotech. The
 [merger report](https://www.ltimindtree.com/annual-report-html-2023/pdf/LTIMindtree_Stats.pdf)
@@ -249,3 +249,69 @@ point-in-time research.
 - **Every prediction is traceable to its data source, model version, and feature version.**
 - **The system is not coupled to any single data provider, ML model, or database.**
 "# StockVue" 
+
+## M5.2 historical readiness
+
+From backend with the existing virtual environment and populated M5.1 database,
+run the first two commands to populate the additional data. The last is read-only.
+
+```sh
+python -m scripts.ingest_historical --index NIFTY_50 --membership scripts/m52_membership.csv --start 2014-09-01 --end 2024-10-31 --apply
+python -m scripts.assess_historical --seed-calendar --recover-session
+python -m scripts.assess_historical
+```
+
+Both membership files cite dated NSE notices. Removal dates are exclusive.
+Knowledge begins the next local day. Shree Cement uses the amended entry date.
+These four former members are a selected sample. Obtain a dated opening roster
+and all ordinary and exceptional changes from [NSE Indices](https://niftyindices.com/offerings/data-subscription)
+before attempting index-wide research.
+
+Session evidence covers only 23 January through 30 April 2024. The date list
+records NSE EQ bhavcopies checked against [closures](https://nsearchives.nseindia.com/content/circulars/CMTR59722.pdf)
+and the [Saturday session](https://nsearchives.nseindia.com/content/circulars/MSD60677.pdf).
+The [2 March bhavcopy](https://archives.nseindia.com/content/historical/EQUITIES/2024/MAR/cm02MAR2024bhav.csv.zip)
+fills the Yahoo gap only after checking adjacent prices and volume. This is a
+local basis check, not proof of the entire adjustment history. The 2025 holiday
+seed does not establish historical session coverage.
+
+READY requires independent daily roster and action review references, exact
+50-name roster matches, verified sessions and every member eligible on every
+requested session without integrity blockers. References are caller-supplied
+attestations. Partial rows are diagnostic. Zero eligible rows means BLOCKED.
+READY also requires at least 756 eligible development dates with labels realized
+before 2024 and 126 eligible holdout dates. These are minimum protocol requirements.
+They do not establish statistical power. Large moves are reported without trimming.
+The LTIM/LTM rename preserves identity. Both the 20-session lookback and target
+must stay within the configured economic history beginning 5 December 2022.
+Earlier LTI prices stay in storage. Mindtree is not spliced into this series.
+
+### Proposed M5.3 protocol (pending data)
+
+Use the verified historical Nifty 50 from January 2015 through September 2024.
+Reserve 2024 for final model evaluation. Exclude earlier labels realized in
+2024 from development. Use the readiness gates above. After the close, compute
+20-session return, return volatility and price/SMA. A common positive future
+split factor cancels in these ratios and the 20-session forward price return.
+Provider rounding, nonuniform revisions and unknown action publication times
+remain limitations. Never reapply splits or include dividends in this target.
+Reject absolute prices, SMA, ATR, band levels, volume and all other configurations
+until separately validated. Normalization alone does not establish safety.
+
+Use expanding chronological folds with 504 initial training sessions, 126
+validation, 126 test and step 126. These are raw window sizes. M3 removes
+dates before the preceding partition's last realization from the next window,
+then embargoes two dates. With consecutive sessions and a 20-session target
+this leaves 105 dates in each validation and test window. Retain earliest
+overlapping test forecasts and fit preprocessing only on training rows.
+Keep holdout rows out of all development folds. Freeze model, features,
+hyperparameters and validation decisions before inspecting holdout outcomes.
+Do not use holdout results to revise any choice. M5.2 builds diagnostic rows
+only. A future evaluation runner must enforce this separation.
+Use the sign of trailing 20-session return for regimes. Require three paired
+names for daily Rank IC. Use 1,000 paired date-block draws, seed 0, 95%
+intervals conditional on fitted forecasts, block length at least 20 and the
+longest realization span. Pass verified SessionEvidence covering observations
+and realizations to DateBlockBootstrapConfig(sessions=...). Require five
+blocks and preserve gap safeguards.
+The current 26 dates cannot support this protocol.

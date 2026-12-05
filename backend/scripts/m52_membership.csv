@@ -1,0 +1,5 @@
+index_code,symbol,action,effective_date,source,exchange_code,isin,recorded_at,source_reference
+NIFTY_50,UPL,add,2017-09-29,NSE Indices 2017-08-28,NSE,INE628A01036,2017-08-29T00:00:00+05:30,https://www.niftyindices.com/Press_Release/ind_prs28082017.pdf
+NIFTY_50,SHREECEM,add,2020-03-19,NSE Indices amended 2020-03-16,NSE,INE070A01015,2020-03-17T00:00:00+05:30,https://www.niftyindices.com/Press_Release/ind_prs16032020.pdf
+NIFTY_50,SHREECEM,remove,2022-09-30,NSE Indices 2022-09-01,NSE,INE070A01015,2022-09-02T00:00:00+05:30,https://niftyindices.com/Press_Release/ind_prs01092022.pdf
+NIFTY_50,UPL,remove,2024-03-28,NSE Indices 2024-02-28,NSE,INE628A01036,2024-02-29T00:00:00+05:30,https://www.niftyindices.com/Press_Release/ind_prs28022024.pdf

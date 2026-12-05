@@ -176,7 +176,8 @@ class PredictionResearchService:
 def _research_grid(
     panel: PanelFeatureMatrix, config: ResearchConfig
 ) -> tuple[tuple[date, ...], int]:
-    grid, minimum = date_grid(panel)
+    evidence = config.bootstrap.sessions if config.bootstrap else None
+    grid, minimum = date_grid(panel, evidence.scheduled if evidence else None)
     if config.bootstrap and config.bootstrap.block_length is not None:
         if config.bootstrap.block_length < minimum:
             raise ValueError(f"Bootstrap block_length must be at least {minimum} for this panel")

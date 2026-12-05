@@ -30,9 +30,15 @@ from app.services.prediction.research_uncertainty import paired_uncertainty
 _Pair = tuple[ValidationPrediction | None, ValidationPrediction | None]
 
 
-def date_grid(panel: PanelFeatureMatrix) -> tuple[tuple[date, ...], int]:
+def date_grid(
+    panel: PanelFeatureMatrix, sessions: tuple[date, ...] | None = None
+) -> tuple[tuple[date, ...], int]:
     # Include observed realization dates, including dates absent from the feature panel.
     grid = tuple(sorted(set(panel.observation_dates) | set(panel.realization_dates)))
+    if sessions is not None and grid:
+        if not set(grid).issubset(sessions):
+            raise ValueError("Observations and realizations must be verified sessions")
+        grid = tuple(day for day in sessions if grid[0] <= day <= grid[-1])
     positions = {day: index for index, day in enumerate(grid)}
     longest_span = max(
         (positions[row.realization_date] - positions[row.observation_date] for row in panel.rows),

@@ -15,13 +15,32 @@ from app.domain.prediction.walk_forward_fold import WalkForwardBoundary
 
 
 @dataclass(frozen=True)
+class SessionEvidence:
+    start: date
+    end: date
+    scheduled: tuple[date, ...]
+    confirmed: frozenset[date]
+    reference: str
+
+
+@dataclass(frozen=True)
 class DateBlockBootstrapConfig:
     block_length: int | None = None
     resamples: int = 1000
     seed: int = 0
     confidence_level: float = 0.95
+    sessions: SessionEvidence | None = None
 
     def __post_init__(self) -> None:
+        evidence = self.sessions
+        if evidence is not None and (
+            not evidence.reference.strip()
+            or not evidence.scheduled
+            or tuple(sorted(evidence.confirmed)) != evidence.scheduled
+            or evidence.start > evidence.scheduled[0]
+            or evidence.end < evidence.scheduled[-1]
+        ):
+            raise ValueError("Bootstrap requires a complete verified session schedule")
         for value in (self.resamples, self.seed, self.block_length):
             if value is not None and type(value) is not int:
                 raise TypeError("resamples, seed and block_length must be integers")

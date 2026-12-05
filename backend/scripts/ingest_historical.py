@@ -64,6 +64,8 @@ _IST = ZoneInfo("Asia/Kolkata")
 _RENAME_DATE = date(2026, 2, 27)
 _LTIM_ISIN = "INE214T01019"
 _SECURITIES = {
+    "INE070A01015": ("SHREECEM", "Shree Cement Limited"),
+    "INE628A01036": ("UPL", "UPL Limited"),
     "INE361B01024": ("DIVISLAB", "Divi's Laboratories Limited"),
     _LTIM_ISIN: ("LTM", "LTM Limited"),
 }
