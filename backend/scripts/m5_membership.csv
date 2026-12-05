@@ -1,0 +1,5 @@
+index_code,symbol,action,effective_date,source,exchange_code,isin,recorded_at,source_reference
+NIFTY_50,DIVISLAB,add,2020-09-25,NSE Indices 2020-08-20,NSE,INE361B01024,2020-08-21T00:00:00+05:30,https://www.niftyindices.com/Press_Release/ind_prs20082020.pdf
+NIFTY_50,LTIM,add,2023-07-13,NSE Indices 2023-07-04,NSE,INE214T01019,2023-07-05T00:00:00+05:30,https://niftyindices.com/Press_Release/ind_prs04072023.pdf
+NIFTY_50,DIVISLAB,remove,2024-09-30,NSE Indices 2024-08-23,NSE,INE361B01024,2024-08-24T00:00:00+05:30,https://niftyindices.com/Press_Release/ind_prs23082024.pdf
+NIFTY_50,LTIM,remove,2024-09-30,NSE Indices 2024-08-23,NSE,INE214T01019,2024-08-24T00:00:00+05:30,https://niftyindices.com/Press_Release/ind_prs23082024.pdf

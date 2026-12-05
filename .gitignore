@@ -61,6 +61,8 @@ models/artifacts/
 data/
 *.csv
 !backend/tests/fixtures/nifty50_sample_constituent_events.csv
+# Four hand-verified public index transitions with source references.
+!backend/scripts/m5_membership.csv
 *.parquet
 *.feather
 

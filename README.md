@@ -171,6 +171,52 @@ descriptive, conditional on the fitted forecasts and available dates. They
 assume dependence is reasonably local in time and do not account for model
 selection, refitting, structural breaks or dependence extending beyond blocks.
 
+## Historical data import (M5.1)
+
+From `backend`, plan the pilot import with:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ingest_historical --index NIFTY_50 --start 2014-09-01 --end 2024-10-31
+```
+
+Add `--apply` to write to the migrated local `stockvue` development database.
+The date flags are inclusive for daily bars and actions and include warm-up
+history where the provider offers it. Membership transitions load as a whole
+to preserve complete add/remove pairs. An interrupted market-data import can
+be rerun with the same parameters. The ingestion audit keeps each attempt.
+
+The pilot CSV records two verified former constituents, DIVISLAB and LTIM,
+with source links for both entry and exit. Its knowledge timestamps are the
+start of the next day in India after the dated announcement, a conservative
+cutoff derived from date-only documents. The CSV retains the historical LTIM
+symbol. The import resolves it to LTM under the same ISIN using
+[NSE/CML/72948](https://nsearchives.nseindia.com/content/circulars/CML72948.pdf).
+The pilot security master accepts only these two verified identities.
+
+The LTM series includes predecessor Larsen & Toubro Infotech. The
+[merger report](https://www.ltimindtree.com/annual-report-html-2023/pdf/LTIMindtree_Stats.pdf)
+dates the merger to November 14, 2022 and listing of the new shares to
+December 5, 2022. Treat earlier observations separately. For combined-company
+research, start feature warm-up on or after December 5 and exclude windows
+crossing the restructuring. The archived series retains predecessor rows.
+
+Yahoo Finance daily bars are split-adjusted even with `auto_adjust=False`.
+The import preserves the provider's price basis and uses the matching
+split-adjusted cash dividends. Publication timestamps for those actions and
+complete coverage of bonuses, mergers and delistings are unavailable through
+this adapter. Run timestamps record when the data was fetched.
+Later splits can rescale earlier price levels, volumes and absolute indicators.
+Scale-invariant returns cancel a common factor, but historical levels require
+as-traded prices or a verified reconstruction of the observation-date basis.
+
+The holiday seed contains the 13 regular full-day closures in
+[NSE/CMTR/65587](https://nsearchives.nseindia.com/content/circulars/CMTR65587.pdf).
+The October 21 Muhurat session is omitted from the closure seed. The seed
+does not establish a complete trading-session calendar or cover all special
+sessions and amendments. The pilot also lacks the January 2015 constituent
+snapshot and full membership history. It is insufficient for full-universe
+point-in-time research.
+
 ## Implementation Phases
 
 | Phase | Name | Status |
