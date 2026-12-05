@@ -267,11 +267,13 @@ These four former members are a selected sample. Obtain a dated opening roster
 and all ordinary and exceptional changes from [NSE Indices](https://niftyindices.com/offerings/data-subscription)
 before attempting index-wide research.
 
-Session evidence covers only 23 January through 30 April 2024. The date list
+Session evidence covers 1 January through 30 April 2024. The date list
 records NSE EQ bhavcopies checked against [closures](https://nsearchives.nseindia.com/content/circulars/CMTR59722.pdf)
 and the [Saturday session](https://nsearchives.nseindia.com/content/circulars/MSD60677.pdf).
-The [2 March bhavcopy](https://archives.nseindia.com/content/historical/EQUITIES/2024/MAR/cm02MAR2024bhav.csv.zip)
-fills the Yahoo gap only after checking adjacent prices and volume. This is a
+The [20 January](https://archives.nseindia.com/content/historical/EQUITIES/2024/JAN/cm20JAN2024bhav.csv.zip)
+and [2 March](https://archives.nseindia.com/content/historical/EQUITIES/2024/MAR/cm02MAR2024bhav.csv.zip)
+bhavcopies fill Yahoo gaps only after checking adjacent prices and volume.
+January 20 was a full Saturday session and January 22 was a closure. This is a
 local basis check, not proof of the entire adjustment history. The 2025 holiday
 seed does not establish historical session coverage.
 
@@ -314,4 +316,69 @@ intervals conditional on fitted forecasts, block length at least 20 and the
 longest realization span. Pass verified SessionEvidence covering observations
 and realizations to DateBlockBootstrapConfig(sessions=...). Require five
 blocks and preserve gap safeguards.
-The current 26 dates cannot support this protocol.
+The January through April calendar run cannot support this protocol.
+
+### Restricted-universe acquisition pilot
+
+Audit a separate cohort by enumerating the Nifty 50 additions announced in
+scheduled NSE reviews with effective dates from 29 September 2017 through
+31 December 2023. Take the first 20 distinct economic instruments in effective
+date order, breaking same-day ties by the symbol in the original notice.
+Freeze this list before the 2024 holdout. Activate each instrument only while
+its membership is effective and known, including later exceptional exits.
+Record missing data and unresolved identities without replacing those names
+with survivors. This gives an entrant cohort with a known selection rule.
+It does not represent the full index or its long-standing constituents.
+
+The six acquired names are an acquisition pilot. The original four were
+chosen retrospectively. HINDPETRO and BRITANNIA trace the 2017 entry and
+the 2019 replacement notices. The cohort above has yet to be enumerated and
+verified in full. Keep the existing 504/126/126 expanding windows, 126-session
+step, purge, two-session embargo and independent 2024 holdout.
+
+Local evidence in the ignored backend data directory includes the NSE Nifty
+50 dates returned by `/api/historicalOR/indicesHistory` from 1 August 2017
+through 31 October 2024. Requests used at most 63 calendar days per chunk
+because the endpoint truncates long requests. For the diagnostic panel, use
+these session dates plus the independently verified 2 March 2024 session,
+which is absent from that response. The October tail supports 20-session
+target realization for September observations. Use the existing M5.2
+assessor and count development rows with realizations before 1 January 2024
+separately from 2024 observations. The calendar file verifies sessions for
+this pilot and does not establish a complete Nifty 50 opening roster.
+
+## Reproducing M5.3 restricted development tests
+
+Restore the original local PostgreSQL development snapshot in `stockvue.public`
+including instrument UUIDs, point-in-time memberships, split-adjusted bars,
+actions, quarantine and calendar records. Use the development settings above.
+The runner uses a read-only transaction. Restore these licensed/local inputs
+under ignored `backend/data/` from the same acquisition snapshot.
+
+- `nse-index-session-dates-2017-08-01-to-2024-10-31.txt` contains ISO dates
+  from NSE indicesHistory. Adding 2024-03-02 (NSE/MSD/60677) gives 1,798 sessions.
+- `m53-split.json` contains 81 ordered Bajaj Finserv audit rows
+  [ISO date, stored close string, adjustment factor, archive SHA-256].
+  NSE/CMPT/53559 covers the combined split and bonus. Do not adjust again.
+
+The two nse-restricted CSVs in backend/scripts record the frozen 15 entrants
+and five event exclusions. run_m53.py pins their normalized hashes, the raw
+calendar hash and canonical audit, development-panel and configuration hashes.
+The September 2021 notice remains unverified and action coverage is incomplete.
+Findings apply only to this cohort. Eligibility is counted through 2024-09-30.
+Only targets realized before 2024 enter the experiment.
+
+From the repository root with backend dependencies installed (reference Python
+3.13.7, NumPy 2.5.3, SQLAlchemy 2.1.1), run
+
+```powershell
+cd backend
+./.venv/Scripts/python.exe -m pytest tests/unit/test_m53.py
+./.venv/Scripts/python.exe -m scripts.run_m53
+```
+
+The runner writes data/m53-freeze.json and data/m53-results.json. Compare the
+printed results_hash with
+`bf1abe2dd5eda635b370baefc094e7e527419f503a461721d50b17807ffb272e`.
+The whole file includes elapsed time and has a variable checksum. Keep local
+market data and forecasts private and observe provider redistribution terms.

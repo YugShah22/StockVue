@@ -51,28 +51,34 @@ def calendar_evidence(session: Session, seed: bool = False) -> SessionEvidence:
         raise ValueError("NSE exchange missing")
     repo = PostgresMarketHolidayRepository(session)
     if seed:
-        for md in ("01-26", "03-08", "03-25", "03-29", "04-11", "04-17", "03-02"):
+        for md in ("01-22", "01-26", "03-08", "03-25", "03-29", "04-11", "04-17", "03-02"):
             day = date.fromisoformat("2024-" + md)
             special = md == "03-02"
             kind = "half_day" if special else "full_day"
             ref = "NSE/MSD/60677 special session" if special else "NSE/CMTR/59722 closure"
+            if md == "01-22":
+                ref = "NSE/CMTR/60338 and 60340 rescheduled closure"
             existing = repo.get_by_date(exchange.exchange_id, day)
             if existing is None:
                 repo.save(MarketHoliday(uuid4(), exchange.exchange_id, day, ref, kind))
             elif existing.session_type != kind:
                 raise ValueError(f"Conflicting calendar entry on {day}")
-    start, end = date(2024, 1, 23), date(2024, 4, 30)
+    start, end = date(2024, 1, 1), date(2024, 4, 30)
     scheduled = TradingCalendarService(repo).get_trading_days(exchange.exchange_id, start, end)
     path = Path(__file__).with_name("m52_sessions.txt")
     confirmed = tuple(date.fromisoformat(line) for line in path.read_text().splitlines())
-    if tuple(scheduled) != confirmed:
+    # January 20 was a full Saturday session. The holiday model only represents short sessions.
+    full_saturday = date(2024, 1, 20)
+    if repo.get_by_date(exchange.exchange_id, full_saturday) is not None:
+        raise ValueError("Conflicting calendar entry for the January 20 full session")
+    if tuple(sorted(set(scheduled) | {full_saturday})) != confirmed:
         raise ValueError("Calendar differs from verified NSE bhavcopies. Check --seed-calendar")
     return SessionEvidence(
         start,
         end,
         confirmed,
         frozenset(confirmed),
-        "NSE/CMTR/59722, NSE/MSD/60677 and NSE EQ bhavcopies (m52_sessions.txt)",
+        "NSE/CMTR/59722, 60338, 60340, NSE/MSD/60677 and NSE EQ bhavcopies (m52_sessions.txt)",
     )
 
 
@@ -111,7 +117,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed-calendar", action="store_true")
     parser.add_argument("--recover-session", action="store_true")
-    parser.add_argument("--start", type=date.fromisoformat, default=date(2024, 1, 23))
+    parser.add_argument("--start", type=date.fromisoformat, default=date(2024, 1, 1))
     parser.add_argument("--end", type=date.fromisoformat, default=date(2024, 4, 30))
     args = parser.parse_args()
     verify_target(settings.ENVIRONMENT, settings.database_url)

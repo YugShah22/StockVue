@@ -21,10 +21,9 @@ from app.services.price_ingestion import PriceIngestionService
 
 
 class SessionPrices(YFinanceMarketDataProvider):
-    name = "NSE EQ cm02MAR2024bhav.csv.zip (factor 1)"
-
-    def __init__(self, bar: MarketBar) -> None:
+    def __init__(self, bar: MarketBar, archive_name: str) -> None:
         self.bar = bar
+        self.name = f"NSE EQ {archive_name} (factor 1)"
 
     def get_bars(
         self, instrument_id: UUID, start: datetime, end: datetime, interval: str
@@ -38,21 +37,52 @@ class SessionPrices(YFinanceMarketDataProvider):
         return [self.bar]
 
 
+SPECIAL_SESSIONS = (
+    (date(2024, 1, 19), date(2024, 1, 20), date(2024, 1, 23)),
+    (date(2024, 3, 1), date(2024, 3, 2), date(2024, 3, 4)),
+    (date(2020, 1, 31), date(2020, 2, 1), date(2020, 2, 3)),
+    (date(2023, 11, 10), date(2023, 11, 12), date(2023, 11, 13)),
+    (date(2024, 5, 17), date(2024, 5, 18), date(2024, 5, 21)),
+)
+
+
 def recover(session: Session, securities: tuple[Security, ...]) -> None:
+    for previous, special, following in SPECIAL_SESSIONS:
+        _recover_session(session, securities, previous, special, following)
+
+
+def _archive_name(day: date) -> str:
+    return f"cm{day.strftime('%d%b%Y').upper()}bhav.csv.zip"
+
+
+def _recover_session(
+    session: Session,
+    securities: tuple[Security, ...],
+    previous: date,
+    special: date,
+    following: date,
+) -> None:
     reports = {}
-    for number in (1, 2, 4):
-        url = f"https://archives.nseindia.com/content/historical/EQUITIES/2024/MAR/cm{number:02d}MAR2024bhav.csv.zip"
+    for day in (previous, special, following):
+        month = day.strftime("%b").upper()
+        url = (
+            f"https://archives.nseindia.com/content/historical/EQUITIES/"
+            f"{day.year}/{month}/{_archive_name(day)}"
+        )
         with urlopen(url, timeout=15) as response, ZipFile(BytesIO(response.read())) as archive:
             rows = csv.DictReader(archive.read(archive.namelist()[0]).decode().splitlines())
-            reports[number] = [r for r in rows if r["SERIES"] == "EQ"]
+            reports[day] = [r for r in rows if r["SERIES"] == "EQ"]
     for s in securities:
-        if s.quarantined or any(
-            date(2024, 3, 1) <= a.execution_date <= date(2024, 3, 4) for a in s.actions
-        ):
+        # A historical-only import may end before this recovery window.
+        if s.bars:
+            first = min(b.timestamp.date() for b in s.bars)
+            last = max(b.timestamp.date() for b in s.bars)
+            if last < previous or first > following:
+                continue
+        if s.quarantined or any(previous <= a.execution_date <= following for a in s.actions):
             raise ValueError(f"Ambiguous adjustment window for {s.isin}")
-        for number in (1, 4, 2):
-            day = date(2024, 3, number)
-            (row,) = [r for r in reports[number] if r["ISIN"] == s.isin]
+        for day in (previous, following, special):
+            (row,) = [r for r in reports[day] if r["ISIN"] == s.isin]
             if datetime.strptime(row["TIMESTAMP"], "%d-%b-%Y").date() != day:
                 raise ValueError("Unexpected bhavcopy date")
             stamp = datetime.combine(day, time.min, IST)
@@ -67,7 +97,7 @@ def recover(session: Session, securities: tuple[Security, ...]) -> None:
                 price_basis=PriceBasis.SPLIT_ADJUSTED,
             )
             existing = [b for b in s.bars if b.timestamp.date() == day]
-            if number != 2 or existing:
+            if day != special or existing:
                 (stored,) = existing
                 if (
                     stored.price_basis != bar.price_basis
@@ -82,6 +112,6 @@ def recover(session: Session, securities: tuple[Security, ...]) -> None:
                 PriceIngestionService(
                     PostgresInstrumentRepository(session),
                     PostgresMarketBarRepository(session),
-                    SessionPrices(bar),
+                    SessionPrices(bar, _archive_name(day)),
                     PostgresIngestionRunRepository(session),
                 ).ingest_bars(s.instrument_id, stamp, stamp, "1d")
