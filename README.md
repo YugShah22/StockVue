@@ -382,3 +382,41 @@ printed results_hash with
 `bf1abe2dd5eda635b370baefc094e7e527419f503a461721d50b17807ffb272e`.
 The whole file includes elapsed time and has a variable checksum. Keep local
 market data and forecasts private and observe provider redistribution terms.
+
+## M6.1 development feature experiments
+
+Use the M5.3 reproduction inputs and the same read-only development database.
+From `backend`, run:
+
+```powershell
+./.venv/Scripts/python.exe -m scripts.run_m61
+```
+
+The runner checks the M5.3 development panel and audit fingerprints. It saves
+`data/m61-freeze.json` before fitting and writes `data/m61-results.json` with
+the matched baseline comparisons, diagnostics, and test forecasts. Both are
+local artifacts. Inspect the printed design and results fingerprints when
+reproducing a run. The original M5.3 artifacts are left intact.
+
+A uses the original three columns, B uses the prespecified technical library,
+and D adds the two cohort percentiles. The technical library uses 61 verified
+bars ending at the observation close. The 14-period Wilder RSI and normalized
+ATR use this bounded window, with 14 changes or ranges for their initial mean
+and Wilder recursion thereafter. Price/SMA uses the existing ratio minus one.
+A short-to-long SMA ratio is omitted because it is algebraically recoverable
+from the two price/SMA columns. Missing bars, known exclusions and economic
+history boundaries interrupt warm-up. Cohort ranks use 21 verified bars and
+point-in-time membership independently of whether a peer has a future target.
+Ties average their ranks and fewer than three valid peers makes a rank
+unavailable. All candidates use the intersection of complete cases.
+
+C is deferred. The frozen index evidence has session dates without verified
+Nifty 50 closing levels matched to those dates. The 2024 holdout is reserved.
+Development results reuse the previously examined restricted cohort and
+periods. Nonuniform provider revisions and incomplete corporate action
+verification remain limitations.
+
+Reference design SHA-256:
+`7a245e656e510479c4fff3c6385ccba48050b8576f96cad7f9e4521e4f2d1cba`.
+Reference results SHA-256:
+`40dc6c10dea16087ecda8af8e4697caeed1574253d535c9db83b720afc40feb1`.

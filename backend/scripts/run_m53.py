@@ -12,6 +12,7 @@ from datetime import date
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
+from typing import cast
 from uuid import UUID
 
 from scripts.assess_historical import calendar_evidence, load_securities
@@ -23,8 +24,8 @@ from app.core.config import settings
 from app.domain.prediction.panel_dataset import PanelFeatureMatrix
 from app.domain.prediction.research import DateBlockBootstrapConfig, ResearchConfig, SessionEvidence
 from app.domain.prediction.walk_forward_config import WalkForwardConfig
+from app.services.prediction.historical_readiness import Security, assess
 from app.services.prediction.historical_readiness import SessionEvidence as Calendar
-from app.services.prediction.historical_readiness import assess
 from app.services.prediction.models import (
     LinearRegressionBaselineModel,
     RidgeRegressionBaselineModel,
@@ -95,15 +96,20 @@ def frozen(name: str) -> str:
     return raw.decode("utf-8-sig")
 
 
-def main() -> None:
-    start = time.monotonic()
+def load_frozen_inputs() -> tuple[
+    list[dict[str, str]],
+    list[dict[str, str]],
+    Calendar,
+    tuple[Security, ...],
+    list[tuple[str, str, int, str]],
+]:
     cohort = list(csv.DictReader(io.StringIO(frozen("nse-restricted-cohort.csv"))))
     exclusions = list(csv.DictReader(io.StringIO(frozen("nse-restricted-exclusions.csv"))))
     names = {row["research_isin"]: row["symbol"] for row in cohort}
     excluded = {(row["symbol"], date.fromisoformat(row["session"])) for row in exclusions}
     raw = frozen("nse-index-session-dates-2017-08-01-to-2024-10-31.txt")
     sessions = tuple(sorted(set(map(date.fromisoformat, raw.splitlines())) | {date(2024, 3, 2)}))
-    audit = json.loads(required(DATA / "m53-split.json"))
+    audit = cast(list[tuple[str, str, int, str]], json.loads(required(DATA / "m53-split.json")))
     verify_target(settings.ENVIRONMENT, settings.database_url)
     engine = create_engine(settings.database_url, connect_args={"connect_timeout": 5})
     with engine.connect() as connection:
@@ -132,6 +138,13 @@ def main() -> None:
         frozenset(sessions),
         "NSE historicalOR/indicesHistory plus NSE/MSD/60677",
     )
+    return cohort, exclusions, calendar, filtered, audit
+
+
+def main() -> None:
+    start = time.monotonic()
+    cohort, exclusions, calendar, filtered, audit = load_frozen_inputs()
+    sessions = calendar.scheduled
     report, full = assess(filtered, calendar, date(2017, 9, 29), date(2024, 9, 30))
     if full is None:
         raise ValueError("No eligible panel. Restore frozen membership, bars and calendar.")
@@ -146,7 +159,7 @@ def main() -> None:
         raise ValueError("Frozen population changed")
     days = tuple(d for d in sessions if d < CUTOFF)
     evidence = SessionEvidence(days[0], days[-1], days, frozenset(days), calendar.reference)
-    fin = next(s for s in securities if s.isin == "INE918I01026")
+    fin = next(s for s in filtered if s.isin == "INE918I01026")
     closes = {str(b.timestamp.date()): str(b.close) for b in fin.bars}
     i = days.index(date(2022, 9, 13))
     if [a[0] for a in audit] != list(map(str, days[i - 40 : i + 41])) or any(
