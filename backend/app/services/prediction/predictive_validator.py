@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -30,7 +30,7 @@ from app.services.prediction.metrics import (
     compute_regression_metrics,
 )
 from app.services.prediction.ml_dataset_adapter import _rows_to_numpy_arrays
-from app.services.prediction.models import ReturnModel
+from app.services.prediction.models import FittedReturnModel, ReturnModel
 from app.services.prediction.standard_scaler import FittedStandardScaler
 from app.services.prediction.walk_forward_splitter import WalkForwardSplitter
 
@@ -148,6 +148,10 @@ class PredictiveValidationService:
         overlap_policy: OverlapPolicy = "earliest_fold",
         min_cross_section_size: int = 3,
         regime_classifier: RegimeClassifier | None = None,
+        validation_fit: Callable[
+            [np.ndarray, np.ndarray, np.ndarray, np.ndarray, tuple[str, ...]], FittedReturnModel
+        ]
+        | None = None,
         experiment_id: UUID | None = None,
         created_at: datetime | None = None,
     ) -> ValidationExperimentReport:
@@ -205,7 +209,18 @@ class PredictiveValidationService:
                 X_eval_raw, panel.feature_names, panel.feature_definitions
             )
 
-            fitted_model = model.fit(X_train_scaled, y_train, panel.feature_names)
+            if validation_fit is None:
+                fitted_model = model.fit(X_train_scaled, y_train, panel.feature_names)
+            else:
+                if evaluation_partition != "test" or not walk_forward_config.purge_overlap:
+                    raise ValueError("Validation selection requires purged test evaluation")
+                X_val, y_val = _rows_to_numpy_arrays(fold.val_rows, num_features, "validation")
+                X_val_scaled = scaler.transform_features(
+                    X_val, panel.feature_names, panel.feature_definitions
+                )
+                fitted_model = validation_fit(
+                    X_train_scaled, y_train, X_val_scaled, y_val, panel.feature_names
+                )
             raw_preds = fitted_model.predict(X_eval_scaled)
             if raw_preds.shape != (len(eval_rows),):
                 raise ValueError(

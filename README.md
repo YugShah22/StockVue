@@ -420,3 +420,41 @@ Reference design SHA-256:
 `7a245e656e510479c4fff3c6385ccba48050b8576f96cad7f9e4521e4f2d1cba`.
 Reference results SHA-256:
 `40dc6c10dea16087ecda8af8e4697caeed1574253d535c9db83b720afc40feb1`.
+
+## M6.2 nonlinear development experiments
+
+From `backend`, restore the M5.3 inputs and the original local
+`data/m61-results.json`, then run
+
+```powershell
+./.venv/Scripts/python.exe -m pip install ".[dev]"
+./.venv/Scripts/python.exe -m scripts.run_m62
+```
+
+The runner verifies all three ordered development panel hashes and regenerates
+the M6.1 references. A uses the original three features, B uses the 17 technical
+features and D adds the two cohort ranks. The three CPU tree estimators use
+seed 62 and one worker. Each family has three ordered candidates in
+`app/services/prediction/tree_models.py`. The runner writes their settings and
+library versions to `data/m62-freeze.json` before fitting. Each fold fits its
+scaler and all candidates on training rows. Minimum validation RMSE selects
+the retained fit, breaking ties by input order. Test and validation rows are
+never used to refit it.
+
+Native importance is normalized impurity reduction for Random Forest,
+normalized average split gain for XGBoost and normalized total split gain
+for LightGBM. Validation permutation importance is the mean increase in RMSE
+over three seeded row permutations per column. It is descriptive and can
+understate importance when features are correlated. Local
+`data/m62-results.json` and `data/m62-summary.txt` record paired comparisons,
+fold selections, timing and diagnostics. Runtime is outside the result hash.
+
+On the 7,459 matched test observations across six folds, technical LightGBM
+had the lowest nonlinear MAE (6.50324 pp) and RMSE (8.91742 pp). It improved
+RMSE 4.32% over technical Ridge and 0.46% over the training mean. Zero return
+remained lower at 8.89533 pp. None of the nine candidates beat zero on
+pooled MAE or RMSE. Training-majority direction scored 58.61%. The results
+are exploratory on the restricted cohort. The 2024 holdout remains reserved.
+
+Design SHA-256: `3974ffe4ef8f588a7af01ee364d84ec43d6fd92fbdddb75f8acd397a6bb19d41`.
+Results SHA-256: `55d5529fe1fab2a5f0fa4e91d939620f547f69ce5575b87e13d6a12d2baafe83`.
