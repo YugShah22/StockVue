@@ -22,6 +22,9 @@ class Member(BaseModel):
     name: str = Field(min_length=1)
     sector: Sector
     market_sector: str | None = None
+    news_aliases: list[Annotated[str, Field(min_length=2, max_length=100)]] = Field(
+        default_factory=list, max_length=6
+    )
 
 
 class Roster(BaseModel):

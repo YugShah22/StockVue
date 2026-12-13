@@ -599,3 +599,51 @@ trend compares the latest five to the preceding 20. Relative volume at least
 of a nonzero daily move. Relative performance subtracts the benchmark's
 20-session price return over identical exchange dates, in percentage points.
 A missing or stale benchmark leaves the comparison unavailable.
+
+## M6.5 News and sentiment
+
+From `backend`, configure the current M6.3 roster and run the following commands.
+The optional sentiment dependencies run on CPU. Set `HF_HOME` consistently for
+installation and refreshes if using a custom model cache. The first refresh
+with eligible headlines can download the pinned weights. Subsequent refreshes
+can omit `--download-model` and use the cached model.
+
+```powershell
+./.venv/Scripts/python.exe -m pip install ".[sentiment]"
+./.venv/Scripts/python.exe -m scripts.refresh_news --days 7 --limit 75 --download-model
+```
+
+Schedule a single refresh worker per deployment. Each constituent receives one
+GDELT DOC ArticleList query over 1–30 recent days, capped at 1–250 candidates.
+Requests are spaced at least six seconds apart. HTTP 429 stops further requests
+in that run. Company matching uses whole names, qualified tickers and optional
+curated `news_aliases` on roster members. Use single-word aliases only where
+unambiguous. The filter requires financial context and excludes headlines
+matching multiple roster members. Publisher identity is reported as a domain.
+GDELT monitoring time, first local discovery and classification time are distinct.
+Publication time remains null when unknown. The worker uses metadata supplied by
+GDELT and never visits publisher pages. Retain source attribution and article links.
+[GDELT Project and terms](https://www.gdeltproject.org/about.html) ·
+[ArticleList documentation](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/)
+
+The local financial Transformer classifies English headlines. Its probabilities
+refer to positive, negative and neutral language. Per-stock summaries count
+unique classified articles and average their probabilities with a three-day
+half-life, measured from publication or, when unknown, GDELT monitoring time.
+The largest weighted probability determines the aggregate class. Weighted tone
+is positive minus negative probability and ranges from −1 to +1. A summary
+requires two distinct classified headlines, complete scoring of the eligible
+set, and a successful refresh within 24 hours. This measures reported headline
+tone. Syndication with rewritten titles can survive deduplication, and a
+headline alone can omit financial context.
+[MIT-licensed model and training sources](https://huggingface.co/arsentev-ai/finbert-alternative-financial-sentiment)
+
+`GET /api/v1/news/stocks/{symbol}` returns source-linked headlines, their
+class probabilities and the stock summary. `GET /api/v1/news/nifty50` returns
+summaries for the configured roster. Both read atomic local snapshots from
+`NEWS_CACHE` (default `data/news`). A failed refresh records its status and
+retains previously verified results. Without prior scores, model failure still
+allows discovered metadata to be displayed. Headline changes or a new model
+revision require fresh inference. Rolling snapshots support current analysis.
+Historical use requires a separately retained snapshot already available at
+the evaluation cutoff.

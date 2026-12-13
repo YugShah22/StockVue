@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app.api.fundamentals import router as fundamentals_router
+from app.api.news import router as news_router
 from app.api.technical import router as technical_router
 from app.core.config import settings
 from app.core.logging import configure_logging, get_logger
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(fundamentals_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(news_router, prefix=settings.API_V1_PREFIX)
     app.include_router(technical_router, prefix=settings.API_V1_PREFIX)
     return app
 
