@@ -346,6 +346,7 @@ def test_postgres_mixed_partial_runs_and_null_fundamental_uniqueness(
     ]
     f_upd = f_svc.ingest(inst.instrument_id, date(2026, 1, 1), date(2026, 12, 31))
     assert f_upd.updated_count == 1
+    assert fund_repo.get_as_of(inst.instrument_id, t1, metric_name="revenue") == []
     reloaded = fund_repo.get_as_of(inst.instrument_id, t2, metric_name="revenue")
     assert len(reloaded) == 1
     assert reloaded[0].published_at == t2

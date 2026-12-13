@@ -20,6 +20,10 @@ class FundamentalRecord:
     available_at: datetime | None = None
 
     fundamental_record_id: UUID = field(default_factory=uuid4)
+    source_url: str | None = None
+    observed_at: datetime | None = None
+    eps_basis: str | None = None
+    revised_at: datetime | None = None
 
     def __post_init__(self) -> None:
         self.metric_name = self.metric_name.strip().lower()

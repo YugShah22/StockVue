@@ -458,3 +458,86 @@ are exploratory on the restricted cohort. The 2024 holdout remains reserved.
 
 Design SHA-256: `3974ffe4ef8f588a7af01ee364d84ec43d6fd92fbdddb75f8acd397a6bb19d41`.
 Results SHA-256: `55d5529fe1fab2a5f0fa4e91d939620f547f69ce5575b87e13d6a12d2baafe83`.
+# M6.3 Fundamental analysis
+
+The backend serves individual analyses at `GET /api/v1/fundamentals/stocks/{symbol}`
+and the configured Nifty 50 roster at `GET /api/v1/fundamentals/nifty50`.
+Requests read stored facts and need no customer input. A stock with missing data
+still has a dashboard entry and explicit metric statuses. The roster date,
+source and stale flag describe the configured snapshot. Metric responses identify
+the input periods, sources, currencies and timestamps. `last_updated_at` is the
+latest retained source observation time.
+
+### Refresh from authorized inputs
+
+From `backend`, apply the schema migration, configure `FUNDAMENTAL_ROSTER` and
+schedule the refresh command in your deployment against the application database.
+Use an authorized, regularly verified roster and authorized financial inputs.
+The refresh processes all members, seeds missing security-master entries, reports
+individual failures and exits nonzero when coverage is incomplete. It leaves the
+last stored facts available when a refresh fails.
+
+```powershell
+./.venv/Scripts/python.exe -m alembic upgrade head
+$env:FUNDAMENTAL_ROSTER = "data/fundamental_roster.json"
+./.venv/Scripts/python.exe -m scripts.refresh_fundamentals --snapshots data/fundamentals
+```
+
+- The roster contains `as_of`, `source_url` and `members`. Each of its 50 rows
+  requires `symbol`, `isin`, `name` and `sector` (`financial`, `non_financial`
+  or `unknown`). The API flags a roster older than 14 days and the refresh declines
+  to treat it as current. A missing roster produces an explicit unavailable response.
+- Supply one JSON file named `<ISIN>.json` per instrument. Each contains `isin`,
+  a timezone-aware `observed_at`, `scope: "consolidated"`, `units: "unscaled"`
+  and a `facts` array. Each fact contains `metric`, decimal `value`, `period_end`,
+  ISO currency code, `source_url` and `basis` (`quarter`, `annual` or `market`).
+  Supply `fiscal_year` for statements and `fiscal_quarter` for quarterly facts.
+  Quarter flows are discrete, so convert cumulative numbers only when the source
+  figures are comparable. Supply `published_at` and `available_at` only when
+  independently verified for that value and vintage. Market observations use
+  their price date as `period_end`. Keep authorized snapshots under ignored `data/`.
+- The normalized input names are `revenue`, `net_income` (attributable to common
+  shareholders), `diluted_eps`, `operating_profit`, `ebit`, `ebitda`,
+  `interest_expense`, `operating_cash_flow`, `capex` (positive cash outflow),
+  `equity` (attributable common equity), `capital_employed`, `total_debt`,
+  `current_assets`, `current_liabilities`, `market_cap` (common equity) and
+  `enterprise_value`. `eps_basis` identifies a verified common split basis across
+  comparison periods. Market cap and enterprise value require independent,
+  date-aligned, source-attributed facts. The engine does not infer them from adjusted
+  historical prices or present snapshots as a live feed.
+- The refresh reads supplied files. Automated commercial acquisition or
+  republication requires suitable source rights. See the
+  [NSE terms](https://www.niftyindices.com/terms-of-use) and
+  [Yahoo adapter terms](https://ranaroussi.github.io/yfinance/).
+
+### Metric and assessment definitions
+
+Growth is the percentage change from the corresponding prior-year quarter or
+the immediately preceding quarter. A zero or negative base makes growth undefined.
+Margins divide profit by revenue in the same statement. ROE and ROCE divide
+profit and EBIT respectively by the mean of the current and year-earlier
+equity or capital-employed balances. Debt-to-equity and current ratio use
+same-date balances. Interest coverage divides EBIT by positive interest expense.
+Free cash flow subtracts capital expenditures from operating cash flow.
+Flow aggregates use a reported annual statement or four consecutive discrete
+quarters ending at the latest statement. P/E uses common market cap over
+annual or TTM attributable earnings. P/B uses common market cap over the
+latest common equity. EV/EBITDA uses sourced enterprise value over annual or
+TTM EBITDA. Market inputs older than seven days are unavailable. Currency or
+period incompatibilities suppress the affected metrics.
+
+The assessment checks signs against economic break-even. For non-financial
+companies it checks revenue growth YoY, operating margin and operating cash
+flow. For banks, insurers and other financial companies it checks net profit
+growth YoY and ROE. Industrial leverage, operating and cash-flow measures that
+lack comparable meaning for financial firms are marked not applicable. Strong
+requires all applicable signals to be positive. Weak means all are zero or
+negative. Mixed signals are Moderate. Missing required signals, an unknown sector,
+or statements older than 180 days (quarter) or 450 days (annual) produce Insufficient
+data. These assessments describe the reported business performance.
+
+Historical consumers must use point-in-time reads. Unknown availability excludes
+a snapshot fact from those reads. The repository retains one vintage per fact.
+A revised snapshot is unavailable before ingestion of the revision, and a revision
+without verified availability is excluded from historical snapshot reads. Earlier
+vintages cannot be reconstructed from this store.

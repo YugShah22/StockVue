@@ -1,21 +1,4 @@
-"""
-AI Multi-Factor Stock Intelligence & Portfolio Decision-Support System
-backend/app/main.py
-
-Minimal FastAPI application — Phase 1 skeleton.
-
-Contains:
-  - Application factory (create_app)
-  - Lifespan context (startup / shutdown hooks)
-  - A single /health endpoint to verify the server is running
-
-Does NOT contain:
-  - Business logic
-  - Database connections (Phase 2)
-  - ML or prediction logic (Phase 5+)
-  - Data provider calls (Phase 3+)
-  - Route registration for domain endpoints (Phase 13)
-"""
+"""FastAPI application factory, lifecycle, health check and domain routes."""
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -23,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
+from app.api.fundamentals import router as fundamentals_router
 from app.core.config import settings
 from app.core.logging import configure_logging, get_logger
 
@@ -73,18 +57,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 
 def create_app() -> FastAPI:
-    """
-    Create and configure the FastAPI application instance.
-
-    Later phases will register routers here, e.g.:
-        app.include_router(market_router, prefix=settings.API_V1_PREFIX)
-    """
+    """Create and configure the FastAPI application instance."""
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
         description=(
             "AI Multi-Factor Stock Intelligence & Portfolio Decision-Support System. "
-            "Phase 1 — skeleton only."
+            "Includes fundamental analysis for the configured Nifty 50 roster."
         ),
         docs_url="/docs" if settings.is_development else None,
         redoc_url="/redoc" if settings.is_development else None,
@@ -115,13 +94,7 @@ def create_app() -> FastAPI:
             }
         )
 
-    # -----------------------------------------------------------------------
-    # Future: domain routers added here in Phase 13
-    # Example:
-    #   from app.api.routes import market, stocks, predictions
-    #   app.include_router(market.router, prefix=settings.API_V1_PREFIX)
-    # -----------------------------------------------------------------------
-
+    app.include_router(fundamentals_router, prefix=settings.API_V1_PREFIX)
     return app
 
 

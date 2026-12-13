@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.domain.entities.fundamental_record import FundamentalRecord
@@ -16,6 +16,16 @@ from app.infrastructure.database.models.fundamental_record import (
 class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
     def __init__(self, session: Session) -> None:
         self.session = session
+
+    def get_current(self, instrument_id: UUID, now: datetime) -> list[FundamentalRecord]:
+        rows = self.session.scalars(
+            select(FundamentalRecordModel).where(
+                FundamentalRecordModel.instrument_id == instrument_id,
+                FundamentalRecordModel.observed_at <= now,
+                FundamentalRecordModel.source_url.is_not(None),
+            )
+        )
+        return [self._to_domain(row) for row in rows]
 
     def get_by_id(
         self,
@@ -48,6 +58,10 @@ class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
             statement = statement.where(
                 FundamentalRecordModel.available_at.is_not(None),
                 FundamentalRecordModel.available_at <= as_of,
+                or_(
+                    FundamentalRecordModel.revised_at.is_(None),
+                    FundamentalRecordModel.revised_at <= as_of,
+                ),
             )
 
         statement = statement.order_by(
@@ -73,6 +87,11 @@ class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
             FundamentalRecordModel.instrument_id == instrument_id,
             FundamentalRecordModel.available_at.is_not(None),
             FundamentalRecordModel.available_at <= as_of,
+            FundamentalRecordModel.period_end <= as_of.date(),
+            or_(
+                FundamentalRecordModel.revised_at.is_(None),
+                FundamentalRecordModel.revised_at <= as_of,
+            ),
         )
 
         if start_period is not None:
@@ -114,6 +133,10 @@ class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
                 currency=record.currency,
                 published_at=record.published_at,
                 available_at=record.available_at,
+                source_url=record.source_url,
+                observed_at=record.observed_at,
+                eps_basis=record.eps_basis,
+                revised_at=record.revised_at,
             )
             self.session.add(model)
         else:
@@ -126,6 +149,10 @@ class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
             model.currency = record.currency
             model.published_at = record.published_at
             model.available_at = record.available_at
+            model.source_url = record.source_url
+            model.observed_at = record.observed_at
+            model.eps_basis = record.eps_basis
+            model.revised_at = record.revised_at
 
         self.session.flush()
 
@@ -144,4 +171,8 @@ class PostgresFundamentalRecordRepository(FundamentalRecordRepository):
             currency=model.currency,
             published_at=model.published_at,
             available_at=model.available_at,
+            source_url=model.source_url,
+            observed_at=model.observed_at,
+            eps_basis=model.eps_basis,
+            revised_at=model.revised_at,
         )

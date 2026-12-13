@@ -59,6 +59,11 @@ class FundamentalRecordModel(Base):
         nullable=True,
     )
 
+    source_url: Mapped[str | None] = mapped_column(String(2048))
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    eps_basis: Mapped[str | None] = mapped_column(String(100))
+    revised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     __table_args__ = (
         UniqueConstraint(
             "instrument_id",

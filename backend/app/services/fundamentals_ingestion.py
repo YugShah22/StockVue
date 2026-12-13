@@ -209,7 +209,12 @@ class FundamentalsIngestionService:
                 inserted_count += 1
                 continue
 
-            # Preserve PIT timestamps so revisions never erase or backdate known availability
+            if existing.observed_at is not None and (
+                record.observed_at is None or record.observed_at < existing.observed_at
+            ):
+                skipped_count += 1
+                continue
+
             safe_record = self._preserve_pit_timestamps(existing=existing, incoming=record)
 
             if self._records_are_equal(existing, safe_record):
@@ -243,6 +248,31 @@ class FundamentalsIngestionService:
         existing: FundamentalRecord,
         incoming: FundamentalRecord,
     ) -> FundamentalRecord:
+        revised = (existing.value, existing.currency, existing.eps_basis) != (
+            incoming.value,
+            incoming.currency,
+            incoming.eps_basis,
+        )
+        incoming.revised_at = existing.revised_at
+        if revised:
+            # An explicitly later legacy publication identifies the revised vintage.
+            # Otherwise, only its receipt is defensible as a lower time bound.
+            published_revision = incoming.published_at
+            if (
+                incoming.source_url is None
+                and published_revision is not None
+                and existing.available_at is not None
+                and published_revision > existing.available_at
+                and (existing.revised_at is None or published_revision > existing.revised_at)
+            ):
+                incoming.revised_at = published_revision
+            else:
+                incoming.revised_at = datetime.now(UTC)
+        if revised and incoming.source_url is not None:
+            # Attributed inputs describe the incoming vintage. Never inherit
+            # the original filing's timestamp for a different published value.
+            return incoming
+
         effective_published = existing.published_at
         if incoming.published_at is not None:
             effective_published = (
@@ -362,4 +392,8 @@ class FundamentalsIngestionService:
             and existing.currency == incoming.currency
             and existing.published_at == incoming.published_at
             and existing.available_at == incoming.available_at
+            and existing.source_url == incoming.source_url
+            and existing.observed_at == incoming.observed_at
+            and existing.eps_basis == incoming.eps_basis
+            and existing.revised_at == incoming.revised_at
         )
