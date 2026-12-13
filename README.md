@@ -541,3 +541,61 @@ a snapshot fact from those reads. The repository retains one vintage per fact.
 A revised snapshot is unavailable before ingestion of the revision, and a revision
 without verified availability is excluded from historical snapshot reads. Earlier
 vintages cannot be reconstructed from this store.
+
+## M6.4 Technical, volume and market analysis
+
+The read-only routes are `GET /api/v1/technical/stocks/{symbol}`,
+`GET /api/v1/technical/nifty50` and `GET /api/v1/technical/market`.
+Run the refresh from `backend` with the M6.3 `FUNDAMENTAL_ROSTER` configured.
+Optional `market_sector` on each roster entry maps to a sector in the manifest.
+The refresh reads existing PostgreSQL daily bars and writes local snapshots
+under `TECHNICAL_CACHE` (default `data/technical`). Configure the same cache for
+the API and refresh process. Requests perform local reads. A failed stock refresh
+leaves its previous snapshot intact and contributes to a nonzero exit code.
+
+```powershell
+./.venv/Scripts/python.exe -m scripts.refresh_technical --manifest data/technical-inputs.json
+```
+
+The JSON manifest has a sorted, complete `sessions` list for the covered range,
+including exceptional sessions, `calendar_source`, and a timezone-aware
+`calendar_verified_at`. `stocks` maps ISINs to series evidence. Optional
+`market` and `india_vix` entries identify the stored Nifty 50 and India VIX series,
+and `sectors` maps sector names to their stored index series. Benchmark bars
+must use registered NSE index instruments. India VIX is reported in index points
+as context for implied volatility.
+
+Each series needs `symbol`, `source_url`, a timezone-aware `verified_at`,
+`start`, `through`, and a verified `price_basis` of `raw` or `split_adjusted`.
+These fields certify the actual stored bars, including their economic continuity.
+Set `start` after any incompatible predecessor history. Include unsafe sessions
+in `excluded_sessions`. Supply `volume_shares_since` only for a verified
+continuous span of unscaled traded-share counts. Use data authorized for your
+deployment. The refresh does not collect external data and the application does
+not bundle a current roster, calendar, prices or index data.
+
+Analysis uses up to 121 contiguous sessions ending before the current India
+calendar day. This conservative cutoff also covers exceptional close times.
+Gaps, duplicate bars, incompatible bases and quarantined events interrupt the
+window. Raw price windows restart at splits. Existing split-adjusted prices
+are used as stored, and comparable volume always restarts at splits.
+Snapshots are current observations on the verified stored vintage. Absolute
+price indicators from today's adjusted history are unsuitable for reconstructing
+older as-of signals without archived price vintages.
+
+Bullish requires close > SMA20 > SMA50. Bearish requires close < SMA20 < SMA50.
+Other orderings are Sideways and fewer than 50 usable sessions produce
+Insufficient data. These are observed trends. EMA uses an SMA seed and
+2/(period+1) smoothing. MACD is EMA12 minus EMA26 with an EMA9 signal.
+RSI14 and ATR14 use the existing Wilder calculators, seeded within the available
+window. Bollinger Bands use 20 closes and two population standard deviations.
+Volatility is the unannualized population standard deviation of 20 daily returns.
+Momentum is the 20-session close difference. Support and resistance are the
+trailing 20-session low and high.
+
+Relative volume compares the latest session to the preceding 20. The volume
+trend compares the latest five to the preceding 20. Relative volume at least
+1.5 or at most 0.5 is flagged as unusual. High volume confirms the direction
+of a nonzero daily move. Relative performance subtracts the benchmark's
+20-session price return over identical exchange dates, in percentage points.
+A missing or stale benchmark leaves the comparison unavailable.

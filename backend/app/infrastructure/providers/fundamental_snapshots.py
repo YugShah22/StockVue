@@ -21,6 +21,7 @@ class Member(BaseModel):
     isin: SecurityId
     name: str = Field(min_length=1)
     sector: Sector
+    market_sector: str | None = None
 
 
 class Roster(BaseModel):

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     API_V1_PREFIX: str = "/api/v1"
     FUNDAMENTAL_ROSTER: str | None = None
+    TECHNICAL_CACHE: str = "data/technical"
 
     # ------------------------------------------------------------------
     # Logging
